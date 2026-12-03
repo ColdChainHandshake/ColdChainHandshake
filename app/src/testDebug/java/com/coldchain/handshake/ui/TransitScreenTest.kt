@@ -123,6 +123,40 @@ class TransitScreenTest {
         }
     }
 
+    // Gate 6 review G6-1: the watcher's note on a courier gone quiet sat in the courier's branch too, so no watcher saw it.
+    @Test
+    fun aWatcherSeesWhenNothingNewHasReachedTheServerForTooLong() {
+        val genesis = server.seedShipment("SHIP-1", custodian = "courier")
+        val tenMinutesAgo = System.currentTimeMillis() - 10 * 60_000L
+        val reading = com.coldchain.handshake.crypto.HashChainService.buildChain(
+            listOf(
+                com.coldchain.handshake.models.TemperatureEvent(
+                    "TE-1", "SHIP-1", "LOG-1", tenMinutesAgo, 5.0, "", "", com.coldchain.handshake.models.SyncStatus.PENDING
+                )
+            ),
+            genesis
+        )
+        runBlocking { server.appendReadings("SHIP-1", reading, genesis, "courier-phone", "s").getOrThrow() }
+        server.currentUser = "receiver"
+        account.setState(AccountState.Ready("receiver", null, UserProfile("receiver", MemberRole.RECEIVER)))
+        val viewModel = TransitViewModel(
+            account, shipments, workflow, simulator, ShipmentHistorySyncCoordinator(telemetry, server), server,
+            telemetry, recorder,
+            object : RecordedLocations {
+                override val active: StateFlow<Boolean> = MutableStateFlow(false)
+                override fun latest(shipmentId: String) = flowOf<RecordedLocation?>(null)
+            },
+            {}, ActiveShipmentRestorer(simulator, shipments, server, account, recorder), SavedStateHandle()
+        )
+        runBlocking { viewModel.onCodeScanned("SHIP-1").join() }
+        compose.setContent { TransitScreen(viewModel = viewModel) }
+
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText("had reached the server when this phone checked", substring = true))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     @Test
     fun comingBackWithNothingAllowedAsksNothingMore() {
         recordingWithoutNearbyDevices()
