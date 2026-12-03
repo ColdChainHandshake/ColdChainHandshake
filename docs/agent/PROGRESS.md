@@ -1,5 +1,20 @@
 # Progress
 
+**Gate 6's final full proof at `5887de5` (3 Dec, evening)**, after re-check 2. G6-21: the simulated-readings test now
+fails the upload-record fetch and kills the mutant that waits for it. Five foreground pieces, nothing else running:
+
+```text
+./gradlew :core-domain:test --rerun        BUILD SUCCESSFUL in 43s     | tests 151 failures 0
+./gradlew testDebugUnitTest --rerun        BUILD SUCCESSFUL in 2m 29s  | tests 647 failures 0
+./gradlew testReleaseUnitTest --rerun      BUILD SUCCESSFUL in 2m 25s  | tests 567 failures 0
+./gradlew lintDebug                        BUILD SUCCESSFUL in 2m 22s  | 0 errors, 12 warnings
+CCH_RELEASE_KEYS=… ./gradlew assembleRelease assembleDebug   BUILD SUCCESSFUL in 3m 30s | checkReleaseKeepRules
+  | apksigner verify OK; then ./gradlew --stop
+CI: run 47134945658 at 46bce56, success (android, database, firmware)
+```
+
+Counts refreshed in TEST_PYRAMID and FINAL_REPORT (G6-20): 647 debug, 801 distinct.
+
 **Gate 6 re-check (3 Dec, evening): MET WITH RESERVATIONS** (`gate6_review.md`, "Re-check"). Fixed since:
 - G6-16: Handover always says the readings are simulated, where they come from, and that no hardware logger was used.
   `HandoverScreenTest.theReceiverIsAlwaysToldTheReadingsAreSimulated` and

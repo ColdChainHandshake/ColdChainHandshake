@@ -1,6 +1,6 @@
 # Test pyramid
 
-What is tested, how, and how many, from Gate 6's full proof at `db9a4dc` (3 Dec 2026) and the pgTAP run of the same
+What is tested, how, and how many, from Gate 6's full proof at `5887de5` (3 Dec 2026) and the pgTAP run of the same
 day.
 This is a prototype: the tests show what the code does, not that it is fit for real vaccine or medicine stock.
 
@@ -10,17 +10,17 @@ This is a prototype: the tests show what the code does, not that it is fit for r
 |---|---|---|---|
 | Domain unit tests | `core-domain/src/test` | Plain JVM, no Android | 151 |
 | App unit tests | `app/src/test` (shared by debug and release) | JVM, with fakes for the server | 564 |
-| ... of the debug run's 645, plain JVM | | JVM only | 421 |
+| ... of the debug run's 647, plain JVM | | JVM only | 421 |
 | ... under Robolectric | `app/src/test`, `app/src/testDebug`, `app/src/testRelease` | Android framework on the JVM: Room on real SQLite, WorkManager's test harness, services | 174 (154 in the release run) |
-| ... Compose UI tests | `app/src/testDebug` | Robolectric with `createComposeRule`: the real screens, driven by their semantics | 50 |
-| Debug-only tests | `app/src/testDebug` (included above) | Use debug-only code (chaos lab, local mode) | 81 |
+| ... Compose UI tests | `app/src/testDebug` | Robolectric with `createComposeRule`: the real screens, driven by their semantics | 52 |
+| Debug-only tests | `app/src/testDebug` (included above) | Use debug-only code (chaos lab, local mode) | 83 |
 | Release-only tests | `app/src/testRelease` | Prove the release build has no debug tools | 3 |
 | Instrumented tests | `app/src/androidTest` | On a phone or emulator | 3 (`KeystoreDeviceSignerTest`, run on the Galaxy S24 and the emulator, 23 Nov) |
 | Database tests | `supabase/tests/database` | pgTAP on the local Docker stack (Supabase's own Postgres 17) | 281 |
 | Firmware host tests | `firmware/tests` | GoogleTest with MSYS2 g++ (CI: g++, then ASan/UBSan with clang, and 30 s of fuzzing per decoder) | 39 |
 | Live integration test | `LiveSupabaseIntegrationTest` | The app's own client against a real Supabase API (the local stack); off by default | 4 |
 
-Distinct Kotlin tests on the JVM: 151 + 564 + 81 + 3 = **799**. The debug run executes 645 of them and the release run
+Distinct Kotlin tests on the JVM: 151 + 564 + 83 + 3 = **801**. The debug run executes 647 of them and the release run
 567, because `app/src/test` runs in both builds.
 
 At the start (`BASELINE.md`, 30 Oct): 159 app unit tests and 8 live tests that weren't run, no domain module, no

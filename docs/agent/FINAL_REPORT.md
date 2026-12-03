@@ -44,12 +44,12 @@ it; the evidence for each line is in `docs/agent/PROGRESS.md` and `DECISIONS.md`
 
 ## Tests, before and after
 
-| | At the start (`BASELINE.md`, 30 Oct) | At the end (Gate 6's full proof at `db9a4dc`, 3 Dec) |
+| | At the start (`BASELINE.md`, 30 Oct) | At the end (Gate 6's full proof at `5887de5`, 3 Dec) |
 |---|---|---|
 | Domain (`:core-domain:test`) | no domain module | 151 |
-| App, debug build | 159 (plus 5 audit tests added that day), 8 live tests not run | 645 |
+| App, debug build | 159 (plus 5 audit tests added that day), 8 live tests not run | 647 |
 | App, release build | not run | 567 |
-| Distinct Kotlin tests on the JVM | 164 | 799 |
+| Distinct Kotlin tests on the JVM | 164 | 801 |
 | Database (pgTAP) | none | 281 |
 | Firmware host tests | none | 39 |
 | Instrumented | none | 3 (`KeystoreDeviceSignerTest`, on the S24 and the emulator) |
@@ -69,7 +69,7 @@ The test pyramid, with the kinds of test, is in `docs/TEST_PYRAMID.md`.
 | 3 | `87d130e` | `SHIP-3E4005` on the dev project: two devices, two confirmations, ACCEPTED (STATUS) | `security_review.md` (`gate-2..HEAD`, 24 Nov, read-only agent) |
 | 4 | `e179af3` | Full proof at `9618514`; CI run 46158092337 | `gate4_review.md`: not met, then met with reservations, then met (Re-check 2) |
 | 5 | `9f54987` | Full proof in four pieces; CI run 46100511408; the S24 kill, Doze, offline and rotation runs | `gate5_review.md`: not met, then met with reservations, then the full proof |
-| 6 | tagged once the re-check says MET (STATUS "Gates", PROGRESS) | Full proof in five pieces at `db9a4dc`; the clean-clone build at `673075a` (G6-11); CI run 47131475820 at `f50d4c1`, then CI on the tagged commit | `gate6_review.md` |
+| 6 | tagged once the re-check says MET (STATUS "Gates", PROGRESS) | Full proof in five pieces at `5887de5`; the clean-clone build at `673075a` (G6-11); CI runs 47131475820 (`f50d4c1`) and 47134945658 (`46bce56`), then CI on the tagged commit | `gate6_review.md` |
 
 Also: the Gate 5 reviewer's manual security review of `gate-3..HEAD` (S1 to S12, in `gate5_review.md`), and
 `security_review_phase6.md` (`gate-4..HEAD`: no findings at confidence 8 or above).
