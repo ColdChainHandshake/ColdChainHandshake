@@ -136,8 +136,10 @@ On a phone and an emulator: a Galaxy S24 (SM-S921E, Android 17) and a Pixel 7 em
   Bluetooth pages and ring-buffer overwrite are not compared with the vectors. Signing uses mbedTLS 3.6.8. It has never run on a logger board.
 
 - **Devices again, 3 Dec (builds of `a14ecc1`, release under R8):**
-  - `SHIP-010819` was left recording on the S24 from 28 Nov. Its readings stopped after 2.5 hours, for a reason
-    not found: the phone's own database and the server agree, nothing unsent. Four days later every phone's verdict
+  - `SHIP-010819` was left recording on the S24 from 28 Nov. Its readings stopped after 2.5 hours: the phone's own
+    database and the server agree, nothing unsent. The owner's answer: the S24 most likely ran out of battery, or was
+    switched off, overnight on 28/29 Nov, which fits its only boot since then being from the charging screen on 2 Dec
+    (not observed, so "most likely"). A phone that is off records nothing; this is not an app fault. Four days later every phone's verdict
     was UNKNOWN ("the readings have a gap") and PASS was never offered. The second courier's phone raised a DATA_GAP
     alert, and **its own notification was seen in the notification shade**. The server recorded UNKNOWN at both
     handovers: QUARANTINED.

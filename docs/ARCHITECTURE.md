@@ -1,5 +1,9 @@
 # ColdChainHandshake — System Architecture (MVP)
 
+> **Historical document.** This describes the original four-person MVP (Persons 1 to 4, checkbox signatures on one
+> phone, a demo Supabase project). The app was rebuilt on `rebuild/trust-core` and works differently now. For the
+> current design see [`README.md`](../README.md), and for what is proven see [`docs/agent/STATUS.md`](agent/STATUS.md).
+
 ## 1. Executive Summary
 **ColdChainHandshake** is a native Android application designed to secure pharmaceutical and biologic cold-chain logistics. It combines local offline data persistence, automated temperature excursion detection, cryptographic hash-chain verification, and a two-party custody handover inspection process.
 

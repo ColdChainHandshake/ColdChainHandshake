@@ -1,5 +1,10 @@
 # ColdChainHandshake — End-to-End Demo Flow (MVP)
 
+> **Historical document.** This describes the original four-person MVP (Persons 1 to 4, checkbox signatures on one
+> phone, a demo Supabase project). The app was rebuilt on `rebuild/trust-core` and works differently now. For the
+> current flow see [`docs/FIELD_TEST.md`](FIELD_TEST.md) and [`README.md`](../README.md), and for what is proven see
+> [`docs/agent/STATUS.md`](agent/STATUS.md).
+
 This document describes the user journey demonstrating the four components working together in accordance with the official MVP business rules.
 
 ---
