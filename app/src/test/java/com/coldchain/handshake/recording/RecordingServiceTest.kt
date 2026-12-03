@@ -109,6 +109,9 @@ class RecordingServiceTest {
         // Destroying cancels each service's job but doesn't wait for one already finishing; on CI one finished after
         // the test had ended and failed a later test (28 Nov).
         runBlocking { withTimeout(5_000) { controllers.forEach { it.get().awaitStopped() } } }
+        // A reading already being made when the simulation stopped finishes on Dispatchers.Default; wait it out, or it
+        // reaches the database after a later test has closed it ("Database is closed", the 3 Dec clean-clone run).
+        runBlocking { withTimeout(5_000) { simulator.betweenReadings { } } }
     }
 
     private fun allowNearbyDevices() =
