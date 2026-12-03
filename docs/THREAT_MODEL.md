@@ -1,7 +1,7 @@
 # Threat model
 
 What Cold Chain Handshake protects, against whom, and what it doesn't. Written 23 Nov 2026 against branch
-`rebuild/trust-core`. This is a prototype. It is not fit for real vaccine or medicine stock, and nothing below is a
+`rebuild/trust-core`; every row's evidence checked against the code and tests again on 3 Dec 2026. This is a prototype. It is not fit for real vaccine or medicine stock, and nothing below is a
 claim of compliance with any regulation.
 
 Each "prevented" or "detected" line names the test that shows it. "Fakes" means the test runs against code written
@@ -50,7 +50,9 @@ current list of what has run where.
 | Custody moves on one confirmation | Prevented: it moves only when the custodian and the named receiver have both confirmed the same history | pgTAP; `ServerHandoverTest` (fakes); live test and emulator rehearsal (real, local stack) |
 | A courier blocks a bad verdict by not confirming | Prevented: a verdict other than PASS quarantines the shipment straight away | pgTAP |
 | A receiver records PASS over a breach, a gap or a failed check | Prevented: the app recomputes the verdict and a declared verdict can only be stricter | `HandoverDecisionTest`, `HandoverOrchestratorTest` (fakes) |
-| Missing readings pass as safe | Prevented: a silence longer than 3 logging intervals makes the verdict UNKNOWN, never PASS | `RegressionTest.finding6_*` (fakes); seen on the emulator rehearsal (real) |
+| Missing readings pass as safe | Prevented: a silence longer than 3 logging intervals makes the verdict UNKNOWN, never PASS. A trip with no recorded start is UNKNOWN too, and says so | `RegressionTest.finding6_*`, `TripStartUnknownTest` (fakes); on devices against the dev project, 3 Dec: a courier's phone off for four days, UNKNOWN at both handovers, QUARANTINED, and a DATA_GAP alert (real) |
+| A receiver who isn't part of a courier-to-courier handover quarantines the shipment | Allowed, by design: any non-PASS from the receiver holds the shipment at once. It can only ever hold a shipment back, and only a named member can do it (Gate 5 review S10) | pgTAP `0003_trust_core` ("a failed verdict quarantines at once, without the custodian") |
+| A courier's upload signed by another phone, or a reading no signed batch covers | Detected on the Handover screen ("upload checks failed"), from each batch's signature and the uploading device's key; readings this phone hasn't sent yet are not counted | `UploadAuditTest` (fakes) |
 | A scanned QR code is trusted as the shipment | Prevented: a code is only ever an ID to look up | `ShipmentWorkflowTest` (fakes) |
 | A courier confirms early, stops recording and still gets a PASS | Prevented for the app as shipped: the courier keeps recording until custody moves and the receiver's verdict covers the readings up to their own confirmation | `HandoverWindowTest.aCourierWhoConfirmsEarlyAndStopsRecordingCannotGetAPass` (fakes) |
 | One reading made between the courier's last renewal and custody moving | Lost, by design: once custody moves the old custodian may no longer upload, and the next person carries the chain on from the head both confirmed. At most about a minute of simulated temperature at each handover; the receiver's own inspection covers that moment (Gate 5 review S11) | Reasoned from `confirm_handover` and `append_readings`; not tested |
@@ -67,6 +69,7 @@ current list of what has run where.
 | Someone with rights to the database swaps a shipment's enrolled logger key (or disables the manifest trigger as a superuser) and then signs a history with a key they hold | **Not detected by the receiver.** The enrolled key is locked by `private.protect_shipment_manifest`, but it is not part of the genesis hash, so a receiver takes the server's word for it, unlike every other manifest field. Kept this way so the pinned Gate 3 app (`05b342e`) still works; a manifest v2 that includes the key would close it (Gate 4 review G4-4) | `0005_logger_enrolment.test.sql` (the lock); reasoned from `0004_logger_enrolment.sql:7` |
 | A logger presents the published test key | Refused everywhere in the app | `TestLoggerKeyRefusedTest`; `LoggerHandoverCheckTest` |
 | A logger overwrote records since custody started, or reported a sensor fault | Detected: UNKNOWN | `LoggerHandoverCheckTest` (fakes) |
+| A Bluetooth central asks a logger board for its whole history at once | **Not prevented in the firmware library**: one request can make it build about 400 KB, more than a small board has. No board exists (`HARDWARE = none`); before one is used, cap `max_records` and stream the pages (`firmware/WALKTHROUGH.md`, "After step 4"; Gate 5 review S9) | Reasoned from `firmware/src/history.cpp`; not tested on a board |
 
 ## What it does not protect against
 
