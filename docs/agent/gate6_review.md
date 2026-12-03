@@ -108,3 +108,114 @@ git merge-base --is-ancestor <each commit in G6-10> HEAD        all ok
 two string sweeps for overclaim words                           only the rows already listed
 git status --short                                              ?? docs/agent/gate6_review.md
 ```
+
+## Re-check (3 Dec, evening)
+
+Reviewer: a fresh, bounded subagent. Branch `rebuild/trust-core`, HEAD `f50d4c1`. I read the fixes in `6492bc7..f50d4c1`,
+ran one targeted test class twice (once with two mutants) and swept the app's text and the reader-facing docs again.
+No device, Docker, MCP or network.
+
+**Verdict: MET WITH RESERVATIONS.** G6-1, the only blocker, is fixed, and both of its tests kill their mutants. Every
+other finding is closed except G6-12 (CI on a commit that holds the fixes), which DECISIONS defers to before the tag.
+Every section-6 item is met or has a recorded reason. New findings G6-16 to G6-19 are reservations, not blockers.
+
+### The earlier findings
+
+| ID | State | Evidence |
+|---|---|---|
+| G6-1 | CLOSED | `6492bc7` moves `lastReadingLine(…, watching = true)` and `watcherNote` into the watching branch (`TransitScreen.kt:494-519`); the courier branch keeps `watching = false` (`:848`). Tests `TransitScreenTest.aWatcherIsToldTheReadingsAreSimulatedOnTheCouriersPhone` and `aWatcherSeesWhenNothingNewHasReachedTheServerForTooLong` (`6492bc7`, `b3075d5`) wait for "simulated on the courier's phone" and "had reached the server when this phone checked". Both strings come only from `TemperatureCard.kt:27-28,54`. My run: 4 of 4 pass. With two mutants (`watching = false` in the watcher's card; the watcher's note forced to null), both tests failed on their own `waitUntil` timeouts. The other two passed. Reverted |
+| G6-2 | CLOSED | `2d39ef0`: default "LABEL-01", label "Logger label (no hardware logger is read)" (`DispatchScreen.kt:328`). Residue in G6-17 |
+| G6-3 | CLOSED | `TransitScreen.kt:792` "CURRENT READING (SIMULATED)" |
+| G6-4 | CLOSED | "Dispatch Shipment" (`DispatchScreen.kt`); banner "… dispatched, on this phone only" (`DispatchViewModel.kt:165`), on the local-only path (the server path at `:157` has its own banner). `DispatchScreenTest` updated. No "seal" left in `app/src` or `tools/` |
+| G6-5 | CLOSED | `HandoverScreen.kt:969` "RECORDED: …" |
+| G6-6 | CLOSED | `README.md:3-4` now says the people handling the record can't quietly change it, and the database's owner can. This doesn't contradict `README.md:13` (a courier can invent readings): inventing is not changing a stored record. `THREAT_MODEL.md` has the new row for the owner or the service-role key: "Not prevented" |
+| G6-7 | CLOSED | `FINAL_REPORT.md:17-21`: the rejections hold on the local Docker stack, with the same migrations; the attack tests didn't run on the hosted project |
+| G6-8 | CLOSED | `README.md:36`, `THREAT_MODEL.md:96` say "no app user" and that the rows stay until purged. Residue: `STATUS.md:81` (G6-19) |
+| G6-9 | CLOSED | `FINAL_REPORT.md:108-109` "Most likely not an app fault"; `THREAT_MODEL.md` "stopped recording … (most likely switched off or out of battery)"; `STATUS.md` reworded too |
+| G6-10 | CLOSED | A Commit column in `STATUS.md:182-197` and `FINAL_REPORT.md:80-95`. All 23 commits are ancestors of HEAD. Spot checks with `git log -S`: finding 3 `14ebab9`, 10 `91fbf99`, 11 `1a4691c`, 12 `3f53519` and 8 `cff7532` each add the cited test. Finding 7's test first appears in `fcf04f9`. `be3d59b` is the fix, which the column allows ("the fix, or its cited test") |
+| G6-11 | CLOSED (on the record) | PROGRESS:17-24: a fresh clone on D:, `local.properties` with `sdk.dir` only, `JAVA_HOME` and `ANDROID_HOME`. At `6324243`: 645 tests, 1 failure ("Database is closed", a reading left in flight by `RecordingServiceTest`). At `673075a`: `BUILD SUCCESSFUL in 2m 22s`, 645, 0 failures. The fix (`RecordingServiceTest.kt:114`) waits on the simulator's tick mutex (`TemperatureSimulator.kt:177`), so it is a real wait, not a sleep. `673075a..HEAD` changes docs only. I didn't repeat the clone |
+| G6-12 | **OPEN** (recorded reason) | The last recorded green CI is `ebe955e` (run 47076679322, PROGRESS:27). That run predates every code fix (`6492bc7`, `2d39ef0`, `673075a`). The remote-tracking ref is at `f50d4c1`, but no run on it is recorded. DECISIONS 3 Dec (evening) says "G6-12 CI on HEAD before the tag". Record that run before tagging `gate-6` |
+| G6-13 | CLOSED | `HANDOFF.md:39-41` now says "Not open yet". DECISIONS 3 Dec (evening) records the owner's permission to push the gate tags and open a draft PR. I can't confirm that the owner gave it, only that it is recorded |
+| G6-14 | CLOSED | `docs/demo/README.md:3`: `01` on 28 Nov, the rest on 3 Dec, all builds of `a14ecc1` (committed 28 Nov 21:13). It also says later commits changed some wording |
+| G6-15 | CLOSED | `CLAUDE.md` points to the latest switches in DECISIONS, which override MASTER section 0 |
+
+### The 13 items of section 6
+
+| # | Item | Verdict | Evidence now |
+|---|---|---|---|
+| 1 | Findings 1 to 16, commit and test | MET WITH A RECORDED REASON | Commit and test per finding (G6-10). Finding 5 is open by `HARDWARE = none` |
+| 2 | Clean clone builds on Windows | MET | G6-11, at `673075a`: 645 tests, 0 failures. HEAD differs by docs only |
+| 3 | CI runs unit tests, lint, database tests | MET (reservation G6-12) | `ci.yml` unchanged since the first review. No CI run is recorded on a commit that holds the fixes |
+| 4 | anon none; members only; append-only | MET | `supabase/` unchanged since `a651719`. pgTAP plans 35+15+169+19+14+29 = 281 |
+| 5 | Chain attacks rejected or flagged | MET | Unchanged since the first review (CC001 to CC009, `clock_ahead`, `RegressionTest.finding2_*`) |
+| 6 | Verdicts, one alert, escalation | MET | Unchanged. Notification body seen in `08_alert_notification.png` |
+| 7 | PASS, FAIL, UNKNOWN; quarantine; VVM and shake test | MET | Unchanged. Vial monitor and shake test fields in `05_…png` |
+| 8 | Survives background, death, offline | MET WITH A RECORDED REASON | Unchanged. GPS in deep Doze is not proven (STATUS) |
+| 9 | Logger protocol, vectors, handover check | MET WITH A RECORDED REASON | Unchanged. No hardware, by the owner's switch |
+| 10 | Multi-leg custody | MET | Unchanged |
+| 11 | No secrets; `local.properties` untouched | MET | Lines added in `ebe955e..HEAD`: the only pattern match is the earlier review's own sentence. No sensitive path added |
+| 12 | Docs written; no overclaiming in the app | MET WITH RESERVATIONS (G6-16, G6-17) | G6-1 to G6-5 fixed. A watcher's Transit screen now says the readings are simulated, and a test proves it |
+| 13 | HANDOFF lists every owner action | MET | G6-13 closed; items 0 to 9 unchanged |
+
+Counts checked against PROGRESS's full proof at `db9a4dc`: `@Test` in `core-domain/src/test` 151; `app/src/test` 568
+less 4 live = 564; `testDebug` 81; `testRelease` 3. Debug 564 + 81 = 645, release 564 + 3 = 567, distinct
+151 + 564 + 81 + 3 = 799. These match PROGRESS, `TEST_PYRAMID.md` (50 Compose tests = 48 + 2) and FINAL_REPORT.
+Lint 0 errors is as recorded; I didn't re-run lint.
+
+### Overclaiming sweep
+
+I grepped string literals in `app/src/main`, `app/src/debug` and `core-domain/src/main` for tamper, immutable,
+secure, guarantee, certif, complian, proven, proof, sensor, real, live, official, seal, authentic, trusted, verified,
+safe, logger, temperature, stream and monitor. I also checked `res/values/strings.xml` (app name only), the
+manifest label, the notification builder (`AndroidAlertNotifier.kt:53-55`, the alert's own message) and screenshots
+05, 06 and 08. Then I grepped the eight reader-facing docs for the same words, plus "nobody", "append-only" and
+"30 days".
+
+| Where | Text | Why | Fix |
+|---|---|---|---|
+| `HandoverScreen.kt:432`, `:825`, `:830` | "Temperature Result: ✓ IN RANGE", "FINAL VERDICT: PASS", "Eligible for Acceptance" | "simulated" appears nowhere in `HandoverScreen.kt`. The only caveat ("…not that the readings are true", `:1114-1118`) shows only once the server's batches have been read. `uploadIssues` is null on a failed fetch (`HandoverViewModel.kt:412`). See G6-16 | Add "(simulated readings)" to the result line, or an unconditional line on the verdict card |
+| `TransitScreen.kt:470` | Watcher's heading "CURRENT TEMPERATURE" | The line below now says "simulated", but the courier's heading says "CURRENT READING (SIMULATED)" | Use the same heading |
+| `DispatchScreen.kt:457`; `DispatchViewModel.kt:213` | "Logger ID"; "Logger ID $code read from its label" | Suggests a physical logger with a printed label. The form now says "Logger label" | "Logger label"; "Logger label $code scanned" |
+| `QRScannerDialog.kt:262` | "Point camera at shipment or logger QR code" | Suggests a logger exists | "Point the camera at a shipment's code" |
+| `DispatchScreen.kt:589` | "View Live Transit Stream" | The stream is simulated readings | "View Transit" |
+| `di/AppStartup.kt:50` (main source, chaos-triggered) | "Chaos injected: Logger sensor disconnected" | No sensor exists; it reaches the Alerts list and a notification | "Chaos lab: logger disconnect simulated" |
+| `ChaosScreen.kt:262` (debug) | "Tamper / Corrupt Telemetry in DB" | Debug only; the description above it was fixed | "Change a reading" |
+| `FINAL_REPORT.md:22-24` | "A phone that still holds its own copy sees that it no longer matches" | Stated as fact. THREAT_MODEL's new row says "not tested this way round" | Add "(reasoned, not tested)" |
+| `FINAL_REPORT.md:71` | Gate 6: "the `gate-6` tag", "CI on the tagged commit" | Neither exists at `f50d4c1` | "to be tagged after this review"; fill in when done |
+| `STATUS.md:81` | "unreadable 30 days after the trip ends" | Missing G6-8's "by app users" | "unreadable to app users 30 days after …" |
+
+Nothing says tamper-proof, immutable, secure or compliant. Every reader-facing doc says it is a prototype and not
+for real vaccine or medicine stock, and so does the sign-in screen (`SignInScreen.kt:37`). The numbers in
+TEST_PYRAMID and FINAL_REPORT match the counts above.
+
+### New findings
+
+| ID | Severity | Where | What | Fix |
+|---|---|---|---|---|
+| G6-16 | Medium (item 12 reservation) | `HandoverScreen.kt:432`, `:825-830`, `:1114-1118`; `HandoverViewModel.kt:412` | The Handover screen shows IN RANGE and "PASS, Eligible for Acceptance" and never says the readings are simulated. Its caveat depends on the batch fetch succeeding. `uploadIssues` is used only for display (`:180`, `:771`, `:1044`, `:1114`), not in the verdict (`:782-791`). So if only `getBatches` fails, PASS shows without the caveat: that path is reachable. Not a blocker: the normal path carries the caveat (screenshots 05, 06), the first review judged it honest, and unlike G6-1 (every watcher, every view) this needs one call to fail | One unconditional line: "Readings are simulated on the courier's phone." Add a `HandoverScreenTest` that finds it |
+| G6-17 | Low (item 12 reservation) | `TransitScreen.kt:470`, `DispatchScreen.kt:457,589`, `DispatchViewModel.kt:213`, `QRScannerDialog.kt:262`, `AppStartup.kt:50`, `ChaosScreen.kt:262` | Wording residue that hints at a real logger, sensor or live data (table above) | Reword as in the table |
+| G6-18 | Low | `FINAL_REPORT.md:22-24` | Reasoning stated as fact, though THREAT_MODEL marks it untested | Add "(reasoned, not tested)" |
+| G6-19 | Info | `FINAL_REPORT.md:71`; PROGRESS section-6 checklist (`:1735-1767`); PROGRESS:26-30; `STATUS.md:81` | Gate 6 row cites a tag and CI run that don't exist yet. The checklist still cites the Gate 1 clean clone and CI `5721d16`, not `673075a` and a run on HEAD. The "NEXT ACTION" block still says G6-1 is in progress. `STATUS.md:81` is missing "by app users" | Refresh these when the CI run and the tag exist |
+
+### Commands run
+
+```text
+git log --oneline 6492bc7~1..HEAD; git status --short           7 commits; clean
+git show --stat / git show <each of the 7 commits>               diffs read
+git merge-base --is-ancestor <23 commits in G6-10> HEAD          all ancestors
+git log --reverse -S<test> main..HEAD (6 tests)                  14ebab9, 91fbf99, 1a4691c, 3f53519, cff7532; finding 7 test fcf04f9
+git diff --stat a651719 HEAD -- supabase app/build.gradle …      (none)
+git diff --stat 673075a HEAD                                     3 docs only
+git log -1 origin/rebuild/trust-core; git tag -l                 f50d4c1; gate-0 … gate-5
+grep -rh "@Test" per source set; grep "plan(" supabase/tests     151 | 568 (4 live) | 81 | 3 | 3; 281
+git diff ebe955e HEAD, secret patterns (values masked)           1 match: the earlier review's own sentence
+string sweeps of app/src/main, app/src/debug, core-domain, docs  rows above
+./gradlew :app:testDebugUnitTest --tests '*TransitScreenTest' --rerun
+    BUILD SUCCESSFUL in 23s | TEST-…TransitScreenTest.xml tests="4" failures="0"
+mutants: watcher's card watching = false; watcher's note forced to null (TransitScreen.kt)
+./gradlew :app:testDebugUnitTest --tests '*TransitScreenTest' --rerun
+    4 tests completed, 2 failed (aWatcherSeesWhenNothingNewHasReachedTheServerForTooLong,
+    aWatcherIsToldTheReadingsAreSimulatedOnTheCouriersPhone: ComposeTimeoutException after 10000 ms) | BUILD FAILED in 1m 7s
+reverted; git diff --stat                                        (empty)
+git status --short (end)                                         M docs/agent/gate6_review.md
+```
