@@ -31,6 +31,9 @@ class HandoverOrchestratorTest {
 
     private val testShipmentId = "SHP-VCC-2024-001"
 
+    // Just after the last reading in createValidChain, so the record has no trailing gap.
+    private val handoverTime = 1700000000000L + 180_000L
+
     @Before
     fun setUp() {
         shipmentRepo = TestShipmentRepository()
@@ -48,7 +51,8 @@ class HandoverOrchestratorTest {
                     origin = "Central Cold Hub",
                     destination = "St. Jude Pharmacy",
                     workerId = "W-14",
-                    status = ShipmentStatus.ARRIVED
+                    status = ShipmentStatus.ARRIVED,
+                    journeyStartedAt = 1700000000000L
                 )
             )
         }
@@ -63,6 +67,20 @@ class HandoverOrchestratorTest {
         return HashChainService.buildChain(raw)
     }
 
+    // Ten minutes at 11°C, one reading a minute, then back in range.
+    private val hotHandoverTime = 1700000000000L + 11 * 60_000L
+
+    private fun createHotChain(baseTimestamp: Long = 1700000000000L): List<TemperatureEvent> {
+        val raw = (0..10).map { minute ->
+            val temperature = if (minute < 10) 11.0 else 5.0
+            TemperatureEvent(
+                "TE-$minute", testShipmentId, "LOG-902", baseTimestamp + minute * 60_000L,
+                temperature, "", "", SyncStatus.SYNCED
+            )
+        }
+        return HashChainService.buildChain(raw)
+    }
+
     /**
      * TEST 15:
      * valid temperature, valid hash chain, worker signed, pharmacist signed
@@ -74,7 +92,7 @@ class HandoverOrchestratorTest {
 
         val result = orchestrator.processHandover(
             shipmentId = testShipmentId,
-            temperaturePassed = true,
+            timestamp = handoverTime,
             workerSigned = true,
             pharmacistSigned = true
         )
@@ -95,18 +113,49 @@ class HandoverOrchestratorTest {
         assertEquals(ShipmentStatus.ACCEPTED, persistedShipment?.status)
     }
 
-    /**
-     * TEST 16:
-     * temperaturePassed=false, valid hash chain, both signed
-     * Expected: Handover FAIL, integrityVerified=true, shipment QUARANTINED
-     */
     @Test
-    fun test16_temperatureFailedQuarantinesShipment() = runBlocking {
+    fun aLoggerThatContradictsTheRecordQuarantinesAnOtherwiseCleanHandover() = runBlocking {
         telemetryRepo.setEvents(testShipmentId, createValidChain())
 
         val result = orchestrator.processHandover(
             shipmentId = testShipmentId,
-            temperaturePassed = false,
+            timestamp = handoverTime,
+            workerSigned = true,
+            pharmacistSigned = true,
+            loggerCheck = com.coldchain.handshake.logger.LoggerCheckOutcome.FAILED
+        ).getOrThrow()
+
+        assertEquals(HandoverVerdict.FAIL, result.handover.verdict)
+        assertEquals(ShipmentStatus.QUARANTINED, shipmentRepo.getShipmentDirect(testShipmentId)?.status)
+    }
+
+    @Test
+    fun aLoggerOnAnotherPhoneLeavesACleanHandoverToPass() = runBlocking {
+        telemetryRepo.setEvents(testShipmentId, createValidChain())
+
+        val result = orchestrator.processHandover(
+            shipmentId = testShipmentId,
+            timestamp = handoverTime,
+            workerSigned = true,
+            pharmacistSigned = true,
+            loggerCheck = com.coldchain.handshake.logger.LoggerCheckOutcome.NOT_CHECKED
+        ).getOrThrow()
+
+        assertEquals(HandoverVerdict.PASS, result.handover.verdict)
+    }
+
+    /**
+     * TEST 16:
+     * hot readings, valid hash chain, both signed
+     * Expected: Handover FAIL, integrityVerified=true, shipment QUARANTINED
+     */
+    @Test
+    fun test16_temperatureFailedQuarantinesShipment() = runBlocking {
+        telemetryRepo.setEvents(testShipmentId, createHotChain())
+
+        val result = orchestrator.processHandover(
+            shipmentId = testShipmentId,
+            timestamp = hotHandoverTime,
             workerSigned = true,
             pharmacistSigned = true
         )
@@ -138,7 +187,7 @@ class HandoverOrchestratorTest {
 
         val result = orchestrator.processHandover(
             shipmentId = testShipmentId,
-            temperaturePassed = true,
+            timestamp = handoverTime,
             workerSigned = true,
             pharmacistSigned = true
         )
@@ -166,7 +215,7 @@ class HandoverOrchestratorTest {
 
         val result = orchestrator.processHandover(
             shipmentId = testShipmentId,
-            temperaturePassed = true,
+            timestamp = handoverTime,
             workerSigned = false,
             pharmacistSigned = true
         )
@@ -191,7 +240,7 @@ class HandoverOrchestratorTest {
 
         val result = orchestrator.processHandover(
             shipmentId = testShipmentId,
-            temperaturePassed = true,
+            timestamp = handoverTime,
             workerSigned = true,
             pharmacistSigned = false
         )
@@ -217,7 +266,7 @@ class HandoverOrchestratorTest {
 
         val result = orchestrator.processHandover(
             shipmentId = testShipmentId,
-            temperaturePassed = true,
+            timestamp = handoverTime,
             workerSigned = true,
             pharmacistSigned = true
         )
@@ -253,7 +302,7 @@ class HandoverOrchestratorTest {
         // 4. Orchestrator executes verification via real HashChainService
         val result = orchestrator.processHandover(
             shipmentId = testShipmentId,
-            temperaturePassed = true,
+            timestamp = handoverTime,
             workerSigned = true,
             pharmacistSigned = true
         )
@@ -275,7 +324,7 @@ class HandoverOrchestratorTest {
 
         val result = orchestrator.processHandover(
             shipmentId = testShipmentId,
-            temperaturePassed = true,
+            timestamp = handoverTime,
             workerSigned = true,
             pharmacistSigned = true
         )
@@ -283,16 +332,16 @@ class HandoverOrchestratorTest {
         assertTrue(result.isSuccess)
         val data = result.getOrThrow()
         assertFalse("Empty chain fails integrity verification", data.handover.integrityVerified)
-        assertEquals(HandoverVerdict.FAIL, data.handover.verdict)
+        assertEquals(HandoverVerdict.UNKNOWN, data.handover.verdict)
         assertEquals(ShipmentStatus.QUARANTINED, data.updatedShipment.status)
-        assertTrue(data.evaluation.failureReasons.contains(HandoverFailureReason.INTEGRITY_FAILED))
+        assertTrue(data.evaluation.failureReasons.contains(HandoverFailureReason.HISTORY_UNAVAILABLE))
     }
 
     @Test
     fun testShipmentNotFoundReturnsFailure() = runBlocking {
         val result = orchestrator.processHandover(
             shipmentId = "NON-EXISTENT-ID",
-            temperaturePassed = true,
+            timestamp = handoverTime,
             workerSigned = true,
             pharmacistSigned = true
         )
@@ -308,7 +357,7 @@ class HandoverOrchestratorTest {
 
         val result = orchestrator.processHandover(
             shipmentId = testShipmentId,
-            temperaturePassed = true,
+            timestamp = handoverTime,
             workerSigned = true,
             pharmacistSigned = true
         )

@@ -1,5 +1,9 @@
 # ColdChainHandshake — Official Shared Contract
 
+> **Historical document.** This describes the original four-person MVP (Persons 1 to 4, checkbox signatures on one
+> phone, a demo Supabase project). The app was rebuilt on `rebuild/trust-core` and works differently now. For the
+> current design see [`README.md`](../README.md), and for what is proven see [`docs/agent/STATUS.md`](agent/STATUS.md).
+
 This document defines the canonical MVP domain models, enumerations, and interface contracts shared across all four components of the ColdChainHandshake application.
 
 ---

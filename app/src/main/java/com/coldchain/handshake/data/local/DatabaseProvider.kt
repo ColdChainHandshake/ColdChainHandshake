@@ -23,14 +23,24 @@ object DatabaseProvider {
         }
     }
 
-    private fun buildDatabase(context: Context): ColdChainDatabase {
+    internal fun buildDatabase(context: Context, name: String = DATABASE_NAME): ColdChainDatabase {
         return Room.databaseBuilder(
             context,
             ColdChainDatabase::class.java,
-            DATABASE_NAME
+            name
         )
-            .fallbackToDestructiveMigration()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
+    }
+
+    /**
+     * Closes the singleton, because a test environment can outlive the connection behind it.
+     */
+    internal fun closeForTesting() {
+        synchronized(this) {
+            instance?.close()
+            instance = null
+        }
     }
 
     /**

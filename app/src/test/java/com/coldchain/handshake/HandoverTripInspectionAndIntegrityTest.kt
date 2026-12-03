@@ -24,6 +24,7 @@ import com.coldchain.handshake.repository.impl.InMemoryTelemetryRepository
 import com.coldchain.handshake.safety.BreachDetector
 import com.coldchain.handshake.safety.FakeAlertRepository
 import com.coldchain.handshake.simulator.TemperatureSimulator
+import com.coldchain.handshake.safety.TemperatureVerdict
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -52,7 +53,8 @@ class HandoverTripInspectionAndIntegrityTest {
         destination = "Regional Pharmacy",
         workerId = "W-COURIER-01",
         loggerId = "LOG-100",
-        status = ShipmentStatus.IN_TRANSIT
+        status = ShipmentStatus.IN_TRANSIT,
+        journeyStartedAt = 1700000000000L
     )
 
     @Test
@@ -76,7 +78,7 @@ class HandoverTripInspectionAndIntegrityTest {
         assertTrue("Clean shipment must verify successfully", integrityResult.valid)
         assertNull("Corrupted event ID must be null on clean chain", integrityResult.corruptedEventId)
         assertNull("Failure reason must be null on clean chain", integrityResult.reason)
-        assertTrue("Verification message should indicate success", integrityResult.message.contains("verified successfully"))
+        assertTrue("Verification message should indicate success", integrityResult.message.contains("one unbroken chain"))
     }
 
     @Test
@@ -102,7 +104,7 @@ class HandoverTripInspectionAndIntegrityTest {
         assertFalse("Tampered chain must fail verification", integrityResult.valid)
         assertEquals("Tampered event must be identified", tamperedEvents[2].id, integrityResult.corruptedEventId)
         assertEquals(IntegrityFailureReason.CURRENT_HASH_MISMATCH, integrityResult.reason)
-        assertTrue(integrityResult.message.contains("Cryptographic integrity failure"))
+        assertTrue(integrityResult.message.contains("does not match its hash"))
     }
 
     @Test
@@ -151,7 +153,7 @@ class HandoverTripInspectionAndIntegrityTest {
     fun `testHandoverVerdict_requiresAllFourConditions`() {
         // All 4 pass -> PASS & ACCEPTED
         val passEval = HandoverVerdictEngine.evaluate(
-            temperaturePassed = true,
+            temperature = TemperatureVerdict.PASS,
             integrityPassed = true,
             workerSigned = true,
             pharmacistSigned = true
@@ -162,7 +164,7 @@ class HandoverTripInspectionAndIntegrityTest {
 
         // Integrity failed -> FAIL & QUARANTINED
         val tamperEval = HandoverVerdictEngine.evaluate(
-            temperaturePassed = true,
+            temperature = TemperatureVerdict.PASS,
             integrityPassed = false,
             workerSigned = true,
             pharmacistSigned = true
@@ -173,7 +175,7 @@ class HandoverTripInspectionAndIntegrityTest {
 
         // Temperature failed -> FAIL & QUARANTINED
         val breachEval = HandoverVerdictEngine.evaluate(
-            temperaturePassed = false,
+            temperature = TemperatureVerdict.FAIL,
             integrityPassed = true,
             workerSigned = true,
             pharmacistSigned = true
@@ -184,7 +186,7 @@ class HandoverTripInspectionAndIntegrityTest {
 
         // Signature missing -> FAIL
         val sigEval = HandoverVerdictEngine.evaluate(
-            temperaturePassed = true,
+            temperature = TemperatureVerdict.PASS,
             integrityPassed = true,
             workerSigned = false,
             pharmacistSigned = true
@@ -276,8 +278,8 @@ class HandoverTripInspectionAndIntegrityTest {
 
         val eval = ShipmentIntegrityEvaluator.evaluate(validChain, isSyncComplete = true)
         assertEquals(IntegrityVerificationState.VERIFIED, eval.state)
-        assertEquals("✓ HASH CHAIN VERIFIED", eval.title)
-        assertTrue(eval.message.contains("4 immutable SHA-256 telemetry blocks verified"))
+        assertEquals(ShipmentIntegrityEvaluator.RECORD_UNBROKEN, eval.title)
+        assertTrue(eval.message.contains("4 readings link up with none missing, changed or out of order"))
         assertTrue(eval.isEligibleForHandover)
         assertNotNull(eval.integrityResult)
         assertTrue(eval.integrityResult!!.valid)
@@ -304,8 +306,8 @@ class HandoverTripInspectionAndIntegrityTest {
 
         val eval = ShipmentIntegrityEvaluator.evaluate(tamperedChain, isSyncComplete = true)
         assertEquals(IntegrityVerificationState.TAMPER_DETECTED, eval.state)
-        assertEquals("✗ TAMPER DETECTED", eval.title)
-        assertTrue(eval.message.contains("CURRENT_HASH_MISMATCH"))
+        assertEquals(ShipmentIntegrityEvaluator.RECORD_DOES_NOT_ADD_UP, eval.title)
+        assertTrue(eval.message, eval.message.contains("was changed after it was recorded"))
         assertTrue(eval.message.contains("TE-03"))
         assertFalse(eval.isEligibleForHandover)
     }
@@ -331,14 +333,14 @@ class HandoverTripInspectionAndIntegrityTest {
         val partialSuffix = fullChain.drop(2)
         assertEquals(2, partialSuffix.size)
         assertEquals("TE-03", partialSuffix[0].id)
-        assertFalse("Suffix previousHash is not Genesis constant", partialSuffix[0].previousHash == HashChainService.GENESIS_HASH)
+        assertFalse("Suffix previousHash is not Genesis constant", partialSuffix[0].previousHash == HashChainService.UNBOUND_GENESIS)
 
         // Must NEVER display TAMPER DETECTED
         val eval = ShipmentIntegrityEvaluator.evaluate(partialSuffix, isSyncComplete = false)
         assertEquals(IntegrityVerificationState.PENDING_SYNC, eval.state)
         assertFalse("Must never report TAMPER_DETECTED on incomplete suffix", eval.state == IntegrityVerificationState.TAMPER_DETECTED)
-        assertEquals("INTEGRITY VERIFICATION PENDING", eval.title)
-        assertTrue(eval.message.contains("Receiving complete shipment history from cloud (genesis block pending)"))
+        assertEquals("HISTORY SYNCING", eval.title)
+        assertTrue(eval.message, eval.message.contains("Waiting for every reading"))
         assertFalse(eval.isEligibleForHandover)
     }
 
@@ -365,7 +367,7 @@ class HandoverTripInspectionAndIntegrityTest {
         val completeImported = (fullChain.take(2) + partialSuffix).sortedBy { it.timestamp }
         val readyEval = ShipmentIntegrityEvaluator.evaluate(completeImported, isSyncComplete = true)
         assertEquals(IntegrityVerificationState.VERIFIED, readyEval.state)
-        assertEquals("✓ HASH CHAIN VERIFIED", readyEval.title)
+        assertEquals(ShipmentIntegrityEvaluator.RECORD_UNBROKEN, readyEval.title)
         assertTrue(readyEval.isEligibleForHandover)
     }
 
@@ -502,7 +504,7 @@ class HandoverTripInspectionAndIntegrityTest {
     fun `test9_handoverOpenedWhileHistoryLoading_showsSyncPendingNotTamper`() {
         val evalEmpty = ShipmentIntegrityEvaluator.evaluate(emptyList(), isSyncComplete = false)
         assertEquals(IntegrityVerificationState.PENDING_SYNC, evalEmpty.state)
-        assertEquals("INTEGRITY VERIFICATION PENDING", evalEmpty.title)
+        assertEquals("HISTORY SYNCING", evalEmpty.title)
         assertFalse(evalEmpty.state == IntegrityVerificationState.TAMPER_DETECTED)
 
         val baseTs = 1700000000000L
@@ -535,7 +537,7 @@ class HandoverTripInspectionAndIntegrityTest {
 
         val evalReady = ShipmentIntegrityEvaluator.evaluate(chain, isSyncComplete = true)
         assertEquals(IntegrityVerificationState.VERIFIED, evalReady.state)
-        assertEquals("✓ HASH CHAIN VERIFIED", evalReady.title)
+        assertEquals(ShipmentIntegrityEvaluator.RECORD_UNBROKEN, evalReady.title)
     }
 
     /**
@@ -566,7 +568,7 @@ class HandoverTripInspectionAndIntegrityTest {
 
         val result = orchestrator.processHandover(
             shipmentId = testShipment.id,
-            temperaturePassed = true,
+            timestamp = baseTs + 180_000L,
             workerSigned = true,
             pharmacistSigned = true
         )
@@ -608,7 +610,7 @@ class HandoverTripInspectionAndIntegrityTest {
 
         val result = orchestrator.processHandover(
             shipmentId = testShipment.id,
-            temperaturePassed = true,
+            timestamp = baseTs + 180_000L,
             workerSigned = true,
             pharmacistSigned = true
         )

@@ -8,6 +8,7 @@ import com.coldchain.handshake.models.SyncStatus
 import com.coldchain.handshake.models.TemperatureEvent
 import com.coldchain.handshake.repository.ChaosEngineService
 import com.coldchain.handshake.repository.TelemetryRepository
+import com.coldchain.handshake.safety.QuarantineManager
 import com.coldchain.handshake.safety.SafetyEngine
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +31,9 @@ import java.util.UUID
  * Requirements:
  * - Normal range: approx 4.0°C to 6.0°C (safe range 2.0°C to 8.0°C).
  * - Heat spike: approx 9.0°C to 11.0°C (>8°C excursion).
- * - Deterministic timestamp progression (+60s simulated per tick).
+ * - With a [wallClock], readings are dated by it and a tick less than a step after the last reading
+ *   adds nothing, so stopping leaves a real gap and no reading is dated in the future. Without one,
+ *   each tick adds a fixed step, which keeps tests deterministic.
  * - All events routed strictly through [TelemetryRepository.saveTemperature].
  * - Telemetry hashed with SHA-256 BEFORE persistence.
  * - Observes [ChaosEngineService] for HEAT_SPIKE scenario activation.
@@ -40,7 +43,10 @@ class TemperatureSimulator(
     private val telemetryRepository: TelemetryRepository,
     private val chaosEngineService: ChaosEngineService? = null,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val safetyEngine: SafetyEngine? = null
+    private val safetyEngine: SafetyEngine? = null,
+    private val wallClock: (() -> Long)? = null,
+    /** Debug local mode's virtual loggers; each local shipment's readings are also its logger's records. */
+    private val localLoggers: LocalLoggers? = null
 ) {
     private val scope = CoroutineScope(dispatcher)
     private var simulationJob: Job? = null
@@ -52,7 +58,6 @@ class TemperatureSimulator(
 
     private var stepCounter = 0
     private val tickMutex = Mutex()
-    private var lastKnownHash: String = HashChainService.GENESIS_HASH
 
     private val _activeShipment = MutableStateFlow<Shipment?>(null)
     val activeShipment: StateFlow<Shipment?> = _activeShipment.asStateFlow()
@@ -102,6 +107,26 @@ class TemperatureSimulator(
         _lastPersistenceError.value = null
     }
 
+    private val _handedOver = MutableStateFlow<String?>(null)
+
+    /** The shipment whose custody moved away while this phone recorded it, until a screen has said so. */
+    val handedOver: StateFlow<String?> = _handedOver.asStateFlow()
+
+    /**
+     * A shipment that has been handed over has stopped moving, so nothing more is recorded for it.
+     */
+    fun onHandedOver(shipment: Shipment) {
+        if (_activeShipment.value?.id == shipment.id) {
+            attachShipmentForMonitoring(shipment)
+            _handedOver.value = shipment.id
+        }
+    }
+
+    /** A screen has told the person that custody moved. */
+    fun handOverShown() {
+        _handedOver.value = null
+    }
+
     /**
      * Attaches the shipment to monitor and resets simulation step counter (Transporter mode).
      */
@@ -110,7 +135,6 @@ class TemperatureSimulator(
         _activeShipment.value = shipment
         _simulatedTimestamp.value = startTimestamp
         stepCounter = 0
-        lastKnownHash = HashChainService.GENESIS_HASH
         _lastPersistenceError.value = null
     }
 
@@ -146,28 +170,35 @@ class TemperatureSimulator(
      * - Routes event strictly to [TelemetryRepository.saveTemperature].
      * - Triggers [SafetyEngine] to detect thermal breaches and apply quarantine.
      */
+    /**
+     * Runs [block] between two readings, never while one is being made. A reading is saved before its local logger
+     * records it, so a check reading both outside this could see a reading the logger hasn't made yet.
+     */
+    suspend fun <T> betweenReadings(block: suspend () -> T): T = tickMutex.withLock { block() }
+
     suspend fun tickOnce(simulatedStepDurationSeconds: Long = 60L): TemperatureEvent? {
         if (_isMonitorOnly.value) return null
         val shipment = _activeShipment.value ?: return null
 
         return tickMutex.withLock {
             val existingEvents = telemetryRepository.getTemperatures(shipment.id).firstOrNull()
-            val latestExisting = existingEvents?.maxByOrNull { it.timestamp }
+            val latestExisting = existingEvents?.maxByOrNull { it.seq }
 
-            val previousHash = if (latestExisting != null) {
-                latestExisting.currentHash
-            } else if (stepCounter == 0 || lastKnownHash == HashChainService.GENESIS_HASH) {
-                HashChainService.GENESIS_HASH
-            } else {
-                lastKnownHash
-            }
+            val previousHash = latestExisting?.currentHash
+                ?: shipment.genesisHash
+                ?: HashChainService.UNBOUND_GENESIS
 
             val baseTimestamp = if (latestExisting != null) {
                 maxOf(_simulatedTimestamp.value, latestExisting.timestamp)
             } else {
                 _simulatedTimestamp.value
             }
-            val nextTimestamp = baseTimestamp + (simulatedStepDurationSeconds * 1000L)
+            val stepMs = simulatedStepDurationSeconds * 1000L
+            val now = wallClock?.invoke()
+            if (now != null && latestExisting != null && now - latestExisting.timestamp < stepMs) {
+                return@withLock null
+            }
+            val nextTimestamp = now ?: (baseTimestamp + stepMs)
 
             val currentStep = if (latestExisting != null && stepCounter == 0) {
                 existingEvents.size
@@ -189,14 +220,21 @@ class TemperatureSimulator(
                 temperature = temp,
                 previousHash = previousHash,
                 currentHash = "",
-                syncStatus = SyncStatus.PENDING
+                syncStatus = SyncStatus.PENDING,
+                seq = (latestExisting?.seq ?: 0L) + 1L
             )
 
             val hashedEvent = HashChainService.appendHash(rawEvent, previousHash)
             val saveResult = telemetryRepository.saveTemperature(hashedEvent)
 
             if (saveResult.isSuccess) {
-                lastKnownHash = hashedEvent.currentHash
+                // A shipment kept on this phone alone (debug local mode): its logger records the same measurement, one
+                // record per reading, started with the first. A server shipment has none (LocalLoggers).
+                if (shipment.genesisHash == null) {
+                    val logger = if (latestExisting == null) localLoggers?.startFor(shipment.id, shipment.loggerId)
+                    else localLoggers?.of(shipment.id)
+                    logger?.record(hashedEvent.timestamp, hashedEvent.tempCentiC)
+                }
                 _simulatedTimestamp.value = nextTimestamp
                 _latestTemperature.value = temp
                 stepCounter = currentStep + 1
@@ -206,10 +244,14 @@ class TemperatureSimulator(
                 safetyEngine?.let { engine ->
                     try {
                         val events = telemetryRepository.getTemperatures(shipment.id).firstOrNull() ?: listOf(hashedEvent)
-                        val decision = engine.processTelemetryAndEnforceSafety(shipment, events, nextTimestamp)
-                        if (decision.shouldQuarantine) {
-                            _activeShipment.value = _activeShipment.value?.copy(status = ShipmentStatus.QUARANTINED)
+                        val decision = engine.processTelemetryAndEnforceSafety(shipment, events)
+                        val quarantineSaved = decision.quarantineSaveResult
+                        if (quarantineSaved?.isSuccess == true) {
+                            _activeShipment.value = _activeShipment.value?.let {
+                                QuarantineManager.applyQuarantine(it, decision.evaluation)
+                            }
                         }
+                        quarantineSaved?.exceptionOrNull()?.let { _lastPersistenceError.value = it.message }
                     } catch (_: Exception) {}
                 }
 

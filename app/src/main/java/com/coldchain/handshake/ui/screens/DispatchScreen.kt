@@ -41,61 +41,70 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.coldchain.handshake.models.Shipment
+import com.coldchain.handshake.alerts.AlertEscalationScheduler
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.coldchain.handshake.models.ProductProfiles
 import com.coldchain.handshake.models.ShipmentStatus
-import com.coldchain.handshake.data.remote.SupabaseRemoteDataSource
-import com.coldchain.handshake.data.remote.dto.toDomain
-import com.coldchain.handshake.data.remote.dto.RemoteShipmentCustodyDto
-import com.coldchain.handshake.repository.RepositoryProvider
-import com.coldchain.handshake.util.DeviceIdProvider
-import androidx.compose.ui.platform.LocalContext
+import com.coldchain.handshake.ui.components.OptionSelector
 import com.coldchain.handshake.ui.components.QRScannerDialog
 import com.coldchain.handshake.ui.theme.StatusAmber
 import com.coldchain.handshake.ui.theme.StatusGreen
 import com.coldchain.handshake.util.QRCodeGenerator
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 @Composable
 fun DispatchScreen(
     modifier: Modifier = Modifier,
-    onNavigateToTransit: () -> Unit = {}
+    onNavigateToTransit: () -> Unit = {},
+    viewModel: DispatchViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val ui by viewModel.state.collectAsStateWithLifecycle()
 
-    var origin by remember { mutableStateOf("Central Cold Hub") }
-    var destination by remember { mutableStateOf("St. Jude Pharmacy") }
-    var workerId by remember { mutableStateOf("W-14") }
-    var loggerId by remember { mutableStateOf("LOG-902") }
+    // The form survives rotation and process death; what has been created lives in the ViewModel.
+    // Neutral placeholders: nothing here should read as a real place or a real device (Gate 6 review G6-2).
+    var origin by rememberSaveable { mutableStateOf("Depot A") }
+    var destination by rememberSaveable { mutableStateOf("Clinic B") }
+    var workerId by rememberSaveable { mutableStateOf("W-14") }
+    var loggerId by rememberSaveable { mutableStateOf("LABEL-01") }
+    var selectedProfileId by rememberSaveable { mutableStateOf(ProductProfiles.DEFAULT.id) }
+    var courierEmail by rememberSaveable { mutableStateOf("") }
+    var receiverEmail by rememberSaveable { mutableStateOf("") }
+    var showScannerDialog by rememberSaveable { mutableStateOf(false) }
 
-    // Authoritative scanned QR identifier to bind to Shipment.qrCode
-    var boundQrCode by remember { mutableStateOf<String?>(null) }
-    var infoBannerMessage by remember { mutableStateOf<String?>(null) }
+    val currentShipment = ui.shipment
+    val signedIn = ui.signedIn
+    val boundQrCode = ui.boundQrCode
+    val infoBannerMessage = ui.banner
+    val qrBitmap: Bitmap? = remember(currentShipment?.qrCode) {
+        currentShipment?.let { QRCodeGenerator.generateQR(it.qrCode, 400) }
+    }
 
-    var currentShipment by remember { mutableStateOf<Shipment?>(null) }
-    var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var showScannerDialog by remember { mutableStateOf(false) }
-
-    // Check if simulator already has an active shipment
-    LaunchedEffect(Unit) {
-        val existing = RepositoryProvider.temperatureSimulator.activeShipment.value
-        if (existing != null) {
-            currentShipment = existing
-            qrBitmap = QRCodeGenerator.generateQR(existing.qrCode, 400)
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                DispatchEvent.OpenTransit -> {
+                    AlertEscalationScheduler.checkNow(context)
+                    onNavigateToTransit()
+                }
+            }
         }
     }
 
@@ -104,84 +113,13 @@ fun DispatchScreen(
             onCodeScanned = { scannedCode ->
                 showScannerDialog = false
                 scope.launch {
-                    val targetId = if (scannedCode.startsWith("CCH:SHIP:")) {
-                        scannedCode.split(":").getOrNull(2) ?: scannedCode
-                    } else {
-                        scannedCode
-                    }
-
-                    // 1. Check local repository
-                    val allShipments = RepositoryProvider.shipmentRepository.getAllShipments().first()
-                    var matchedShipment = allShipments.firstOrNull {
-                        it.qrCode == scannedCode ||
-                                it.id == scannedCode ||
-                                it.id == targetId
-                    }
-
-                    // 2. If absent locally, fetch from Supabase (Phone B monitoring Phone A)
-                    if (matchedShipment == null) {
-                        val remoteRes = SupabaseRemoteDataSource().getShipment(targetId)
-                        if (remoteRes.isSuccess && remoteRes.getOrNull() != null) {
-                            matchedShipment = remoteRes.getOrNull()!!.toDomain()
-                            RepositoryProvider.shipmentRepository.saveShipment(matchedShipment)
-                        } else if (scannedCode.startsWith("CCH:SHIP:")) {
-                            val parts = scannedCode.split(":")
-                            if (parts.size >= 6) {
-                                matchedShipment = Shipment(
-                                    id = parts[2],
-                                    qrCode = scannedCode,
-                                    origin = parts[3],
-                                    destination = parts[4],
-                                    loggerId = parts[5],
-                                    workerId = "W-MONITOR",
-                                    status = ShipmentStatus.IN_TRANSIT
-                                )
-                                RepositoryProvider.shipmentRepository.saveShipment(matchedShipment)
-                            }
-                        }
-                    }
-
-                    if (matchedShipment != null) {
-                        // Identified existing shipment via QR! Enter monitor mode and hydrate complete history
-                        currentShipment = matchedShipment
-                        boundQrCode = matchedShipment.qrCode
-                        qrBitmap = QRCodeGenerator.generateQR(matchedShipment.qrCode, 400)
-                        RepositoryProvider.temperatureSimulator.attachShipmentForMonitoring(matchedShipment)
-                        scope.launch {
-                            RepositoryProvider.shipmentHistorySyncCoordinator.hydrateHistory(matchedShipment.id)
-                        }
-                        infoBannerMessage = "Identified consignment ${matchedShipment.id} via QR (Monitor Mode)"
-                        onNavigateToTransit()
-                    } else if (currentShipment != null && currentShipment!!.status == ShipmentStatus.CREATED) {
-                        // Associate scanned QR code directly with existing active shipment
-                        val updatedShipment = if (scannedCode.startsWith("LOG-")) {
-                            currentShipment!!.copy(loggerId = scannedCode)
-                        } else {
-                            currentShipment!!.copy(qrCode = scannedCode)
-                        }
-                        currentShipment = updatedShipment
-                        boundQrCode = updatedShipment.qrCode
-                        qrBitmap = QRCodeGenerator.generateQR(updatedShipment.qrCode, 400)
-                        RepositoryProvider.shipmentRepository.saveShipment(updatedShipment)
-                        RepositoryProvider.temperatureSimulator.attachShipment(updatedShipment)
-                        infoBannerMessage = "Associated QR payload with consignment ${updatedShipment.id}"
-                    } else {
-                        // Configure new shipment with scanned QR payload bound to Shipment.qrCode
-                        boundQrCode = scannedCode
-
-                        if (scannedCode.startsWith("LOG-")) {
-                            loggerId = scannedCode
-                            infoBannerMessage = "Paired Logger $scannedCode via QR scan"
-                        } else if (scannedCode.startsWith("CCH:SHIP:")) {
-                            val parts = scannedCode.split(":")
-                            if (parts.size >= 6) {
-                                origin = parts[3]
-                                destination = parts[4]
-                                loggerId = parts[5]
-                            }
-                            infoBannerMessage = "Bound scanned manifest QR to new consignment"
-                        } else {
-                            infoBannerMessage = "Bound scanned QR identifier to new consignment"
+                    when (val outcome = viewModel.onCodeScanned(scannedCode)) {
+                        ScanOutcome.Opened -> onNavigateToTransit()
+                        ScanOutcome.Associated -> Unit
+                        is ScanOutcome.FillForm -> {
+                            outcome.loggerId?.let { loggerId = it }
+                            outcome.origin?.let { origin = it }
+                            outcome.destination?.let { destination = it }
                         }
                     }
                 }
@@ -217,7 +155,7 @@ fun DispatchScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Configure, pair logger & seal consignment manifest",
+                    text = "Set up a shipment, name who carries and receives it, dispatch it",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -255,7 +193,7 @@ fun DispatchScreen(
                         )
                     }
                     IconButton(
-                        onClick = { infoBannerMessage = null },
+                        onClick = viewModel::dismissBanner,
                         modifier = Modifier.size(24.dp)
                     ) {
                         Icon(
@@ -331,7 +269,7 @@ fun DispatchScreen(
                                     )
                                 }
                                 IconButton(
-                                    onClick = { boundQrCode = null },
+                                    onClick = viewModel::forgetScannedCode,
                                     modifier = Modifier.size(24.dp)
                                 ) {
                                     Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(14.dp))
@@ -339,6 +277,16 @@ fun DispatchScreen(
                             }
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    OptionSelector(
+                        title = "Product",
+                        options = ProductProfiles.ALL,
+                        selected = ProductProfiles.byId(selectedProfileId),
+                        label = { it.name },
+                        onSelect = { selectedProfileId = it.id }
+                    )
 
                     Spacer(modifier = Modifier.height(12.dp))
 
@@ -363,21 +311,29 @@ fun DispatchScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
-                            value = workerId,
-                            onValueChange = { workerId = it },
-                            label = { Text("Worker ID") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        // Only a shipment kept on this phone stores a worker ID; the server records who created it.
+                        if (!signedIn) {
+                            OutlinedTextField(
+                                value = workerId,
+                                onValueChange = { workerId = it },
+                                label = { Text("Worker ID") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
                         OutlinedTextField(
                             value = loggerId,
                             onValueChange = { loggerId = it },
-                            label = { Text("Logger ID (Paired)") },
+                            label = { Text("Logger label (no hardware logger is read)") },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
+                    }
+
+                    if (signedIn) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        PeopleFields(courierEmail, { courierEmail = it }, receiverEmail, { receiverEmail = it })
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
@@ -388,11 +344,11 @@ fun DispatchScreen(
                     ) {
                         OutlinedButton(
                             onClick = {
-                                origin = "Airport Cold Cargo Hub"
-                                destination = "City Central Hospital"
+                                origin = "Depot C"
+                                destination = "Clinic D"
                                 workerId = "W-24"
-                                loggerId = "LOG-505"
-                                boundQrCode = null
+                                loggerId = "LABEL-02"
+                                viewModel.forgetScannedCode()
                             }
                         ) {
                             Text("Demo Preset")
@@ -400,38 +356,11 @@ fun DispatchScreen(
 
                         Button(
                             onClick = {
-                                val shipmentId = "SHIP-" + UUID.randomUUID().toString().take(6).uppercase()
-                                // The authoritative qrCode is explicitly associated with the scanned code if present
-                                val authoritativeQr = boundQrCode ?: "CCH:SHIP:$shipmentId:$origin:$destination:$loggerId"
-                                val newShipment = Shipment(
-                                    id = shipmentId,
-                                    qrCode = authoritativeQr,
-                                    loggerId = loggerId.trim(),
-                                    origin = origin.trim(),
-                                    destination = destination.trim(),
-                                    workerId = workerId.trim(),
-                                    status = ShipmentStatus.CREATED
+                                viewModel.create(
+                                    DispatchForm(selectedProfileId, origin, destination, workerId, loggerId),
+                                    courierEmail,
+                                    receiverEmail
                                 )
-                                currentShipment = newShipment
-                                qrBitmap = QRCodeGenerator.generateQR(authoritativeQr, 400)
-
-                                scope.launch {
-                                    RepositoryProvider.shipmentRepository.saveShipment(newShipment)
-                                    RepositoryProvider.temperatureSimulator.attachShipment(newShipment)
-                                    // Register initial custody with Supabase
-                                    val myDevId = DeviceIdProvider.getDeviceId(context)
-                                    runCatching {
-                                        SupabaseRemoteDataSource().upsertCustody(
-                                            RemoteShipmentCustodyDto(
-                                                shipmentId = shipmentId,
-                                                activeDeviceId = myDevId,
-                                                custodyState = "ACTIVE",
-                                                updatedAt = System.currentTimeMillis()
-                                            )
-                                        )
-                                    }
-                                    infoBannerMessage = "Created Consignment $shipmentId (Custody: $myDevId)"
-                                }
                             },
                             enabled = origin.isNotBlank() && destination.isNotBlank() && loggerId.isNotBlank()
                         ) {
@@ -516,17 +445,21 @@ fun DispatchScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Worker ID", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(shipment.workerId, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        // On the server the sender's account ID stands here, which means nothing to a person.
+                        if (shipment.genesisHash == null) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Worker ID", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(shipment.workerId, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            }
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Paired Logger", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            // An ID the sender typed: nothing is connected (readings are simulated, no hardware logger).
+                            Text("Logger label (no hardware logger)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = Icons.Default.Sensors,
                                     contentDescription = "Logger",
-                                    tint = StatusGreen,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
@@ -561,7 +494,7 @@ fun DispatchScreen(
 
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Authoritative QR Identifier:",
+                            text = "Code on the label:",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold
@@ -594,16 +527,18 @@ fun DispatchScreen(
                     // Status Actions
                     when (shipment.status) {
                         ShipmentStatus.CREATED -> {
+                            if (shipment.genesisHash != null) {
+                                PeopleFields(courierEmail, { courierEmail = it }, receiverEmail, { receiverEmail = it })
+                                OutlinedButton(
+                                    onClick = { viewModel.addPeople(courierEmail, receiverEmail) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Add People")
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
                             Button(
-                                onClick = {
-                                    val dispatched = shipment.copy(status = ShipmentStatus.DISPATCHED)
-                                    currentShipment = dispatched
-                                    scope.launch {
-                                        RepositoryProvider.shipmentRepository.saveShipment(dispatched)
-                                        RepositoryProvider.temperatureSimulator.attachShipment(dispatched)
-                                        infoBannerMessage = "Consignment ${dispatched.id} DISPATCHED and sealed"
-                                    }
-                                },
+                                onClick = { viewModel.dispatch() },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(
@@ -612,22 +547,17 @@ fun DispatchScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Dispatch Shipment (Seal Cargo)")
+                                Text("Dispatch Shipment")
                             }
                         }
-                        ShipmentStatus.DISPATCHED -> {
+                        ShipmentStatus.DISPATCHED -> if (shipment.genesisHash != null) {
+                            Text(
+                                text = "Waiting for the courier to take custody on their own phone.",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        } else {
                             Button(
-                                onClick = {
-                                    val inTransit = shipment.copy(status = ShipmentStatus.IN_TRANSIT)
-                                    currentShipment = inTransit
-                                    scope.launch {
-                                        RepositoryProvider.shipmentRepository.saveShipment(inTransit)
-                                        RepositoryProvider.temperatureSimulator.attachShipment(inTransit)
-                                        RepositoryProvider.shipmentHistorySyncCoordinator.markReady(inTransit.id)
-                                        RepositoryProvider.temperatureSimulator.startContinuousSimulation(intervalMs = 1500L, simulatedStepSeconds = 60L)
-                                    }
-                                    onNavigateToTransit()
-                                },
+                                onClick = { viewModel.startLocalJourney() },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = StatusGreen
                                 ),
@@ -656,7 +586,7 @@ fun DispatchScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("View Live Transit Stream", color = androidx.compose.ui.graphics.Color.Black)
+                                Text("Open Transit", color = androidx.compose.ui.graphics.Color.Black)
                             }
                         }
                         else -> {
@@ -671,13 +601,7 @@ fun DispatchScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     OutlinedButton(
-                        onClick = {
-                            RepositoryProvider.temperatureSimulator.reset()
-                            currentShipment = null
-                            boundQrCode = null
-                            qrBitmap = null
-                            infoBannerMessage = "Reset consignment configuration"
-                        },
+                        onClick = viewModel::reset,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(
@@ -692,4 +616,30 @@ fun DispatchScreen(
             }
         }
     }
+}
+
+@Composable
+private fun PeopleFields(
+    courierEmail: String,
+    onCourierEmail: (String) -> Unit,
+    receiverEmail: String,
+    onReceiverEmail: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = courierEmail,
+        onValueChange = onCourierEmail,
+        // Several couriers, in the order they carry it, for a trip with more than one leg (5.3).
+        label = { Text("Courier emails (commas between)") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    OutlinedTextField(
+        value = receiverEmail,
+        onValueChange = onReceiverEmail,
+        label = { Text("Receiver's Email") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(modifier = Modifier.height(8.dp))
 }

@@ -17,7 +17,11 @@ class HandoverRepositoryImpl(
 ) : HandoverRepository {
 
     override suspend fun saveHandover(handover: Handover): Result<Unit> = runCatching {
-        handoverDao.upsertHandover(handover.toEntity(SyncStatus.PENDING))
+        handoverDao.insertHandover(handover.toEntity(SyncStatus.PENDING))
+    }
+
+    override suspend fun saveConfirmedHandover(handover: Handover): Result<Unit> = runCatching {
+        handoverDao.replaceHandover(handover.toEntity(SyncStatus.SYNCED))
     }
 
     override fun getHandover(shipmentId: String): Flow<Handover?> {

@@ -6,6 +6,9 @@ build/
 .idea/
 **/.idea/
 
+# Node tooling (the pinned Supabase CLI)
+node_modules/
+
 # Local machine configuration
 local.properties
 
@@ -13,3 +16,12 @@ local.properties
 reference/**/.gradle/
 reference/**/build/
 reference/**/.idea/
+
+# The Kotlin Gradle plugin's per-build session and error files
+.kotlin/
+
+# Local agent tooling, not project source
+.claude/settings.local.json
+.claude/skills/
+.mcp.json
+cch-claude-code-kit.zip

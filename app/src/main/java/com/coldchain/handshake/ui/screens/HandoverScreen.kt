@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -22,61 +24,72 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Thermostat
-import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Refresh
-import com.coldchain.handshake.crypto.ShipmentIntegrityEvaluator
-import com.coldchain.handshake.crypto.IntegrityVerificationState
-import com.coldchain.handshake.repository.HistorySyncState
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Thermostat
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.coldchain.handshake.ui.components.RecordingPermissions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.coldchain.handshake.crypto.ClockIssue
+import com.coldchain.handshake.crypto.ClockIssueType
+import com.coldchain.handshake.crypto.ClockSkewDetector
 import com.coldchain.handshake.crypto.HashChainService
-import com.coldchain.handshake.data.remote.SupabaseRemoteDataSource
-import com.coldchain.handshake.data.remote.dto.RemoteShipmentLocationDto
-import com.coldchain.handshake.handover.HandoverOrchestratorResult
+import com.coldchain.handshake.crypto.IntegrityVerificationState
+import com.coldchain.handshake.crypto.ShipmentIntegrityEvaluator
+import com.coldchain.handshake.crypto.UploadIssue
+import com.coldchain.handshake.handover.HandoverFailureReason
+import com.coldchain.handshake.handover.HandoverVerdictEngine
+import com.coldchain.handshake.handover.TripWindow
+import com.coldchain.handshake.logger.LoggerCheckOutcome
 import com.coldchain.handshake.models.HandoverVerdict
+import com.coldchain.handshake.models.ProductProfiles
 import com.coldchain.handshake.models.ShipmentStatus
 import com.coldchain.handshake.models.SyncStatus
-import com.coldchain.handshake.repository.RepositoryProvider
+import com.coldchain.handshake.repository.HistorySyncState
+import com.coldchain.handshake.repository.MemberRole
+import com.coldchain.handshake.repository.ShipmentMember
 import com.coldchain.handshake.safety.BreachDetector
+import com.coldchain.handshake.safety.TemperatureVerdict
+import com.coldchain.handshake.ui.components.HandoverDecisionForm
+import com.coldchain.handshake.ui.components.OptionSelector
 import com.coldchain.handshake.ui.theme.StatusAmber
 import com.coldchain.handshake.ui.theme.StatusGreen
 import com.coldchain.handshake.ui.theme.StatusRed
-import com.coldchain.handshake.util.DeviceIdProvider
-import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.flow.firstOrNull
 
 /**
  * Destination Custody Handover Screen.
@@ -84,77 +97,32 @@ import java.util.Locale
  * Read-only audit snapshot; contains NO live telemetry or continuous GPS controls.
  */
 
-/**
- * Maps custody transfer exceptions to user-friendly, truthful diagnostic messages.
- * Avoids misrepresenting server/database errors as generic "network issues".
- */
-fun formatCustodyErrorMessage(throwable: Throwable?): String {
-    if (throwable == null) return "Waiting for network to confirm custody transfer"
-    val msg = throwable.message ?: ""
-    val className = throwable.javaClass.simpleName
-
-    return when {
-        throwable is java.net.UnknownHostException ||
-        throwable is java.io.IOException ||
-        msg.contains("Unable to resolve host", ignoreCase = true) ||
-        msg.contains("Failed to connect", ignoreCase = true) ||
-        msg.contains("ConnectException", ignoreCase = true) ||
-        msg.contains("SocketTimeoutException", ignoreCase = true) -> {
-            "Waiting for network to confirm custody transfer"
-        }
-        msg.contains("permission denied", ignoreCase = true) || msg.contains("42501") -> {
-            "Custody transfer failed: Permission denied (table 'shipment_custody' requires GRANT/RLS policy in Supabase)"
-        }
-        msg.contains("Could not find the table", ignoreCase = true) || msg.contains("PGRST205") -> {
-            "Custody transfer failed: Table 'shipment_custody' not found in Supabase database"
-        }
-        msg.isNotBlank() -> {
-            "Custody transfer failed: $msg"
-        }
-        else -> {
-            "Custody transfer failed: $className"
-        }
-    }
-}
+/** Shown until the shipment's logger check has come back, in place of a verdict. */
+const val LOGGER_CHECK_WAITING = "Waiting for the logger check before the record can be judged"
 
 @Composable
-fun HandoverScreen(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
+fun HandoverScreen(modifier: Modifier = Modifier, viewModel: HandoverViewModel = hiltViewModel()) {
     val scrollState = rememberScrollState()
-    val remoteDataSource = remember { SupabaseRemoteDataSource() }
+    val ui by viewModel.state.collectAsStateWithLifecycle()
+    val me = ui.me
 
-    val activeShipment by RepositoryProvider.temperatureSimulator.activeShipment.collectAsState()
-    val shipment = activeShipment
+    val shipment = ui.shipment
     val shipmentId = shipment?.id ?: ""
 
+    // The ViewModel fetches the history and the server's view only while this screen is shown.
+    LaunchedEffect(viewModel) { viewModel.runWhileVisible() }
+
     // History sync status for this shipment
-    val syncState by (if (shipmentId.isNotBlank()) {
-        RepositoryProvider.shipmentHistorySyncCoordinator.getSyncState(shipmentId)
-    } else {
-        kotlinx.coroutines.flow.flowOf(HistorySyncState.IDLE)
-    }).collectAsState(initial = HistorySyncState.IDLE)
+    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
 
-    // Trigger history hydration if not ready
-    LaunchedEffect(shipmentId) {
-        if (shipmentId.isNotBlank()) {
-            RepositoryProvider.shipmentHistorySyncCoordinator.hydrateHistory(shipmentId)
-        }
-    }
-
-    // Chronological telemetry events strictly for this shipment
-    val telemetryEvents by (if (shipmentId.isNotBlank()) {
-        RepositoryProvider.telemetryRepository.getTemperatures(shipmentId)
-    } else {
-        kotlinx.coroutines.flow.flowOf(emptyList())
-    }).collectAsState(initial = emptyList())
+    // This shipment's readings, and what the server holds, which catches a removed tail or a rewritten history.
+    // Taken as one pair, so the check never compares a new head with readings still on their way to the screen.
+    val shown by viewModel.shownHistory.collectAsStateWithLifecycle()
+    val serverHead = shown.serverHead
+    val telemetryEvents = shown.readings
 
     // Historical alerts strictly for this shipment
-    val tripAlerts by (if (shipmentId.isNotBlank()) {
-        RepositoryProvider.alertRepository.getAllAlerts(shipmentId)
-    } else {
-        kotlinx.coroutines.flow.flowOf(emptyList())
-    }).collectAsState(initial = emptyList())
+    val tripAlerts by viewModel.tripAlerts.collectAsStateWithLifecycle()
 
     // Derived Trip Summary Metrics
     val timeFormatter = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
@@ -173,8 +141,15 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
     }
 
     // Safety breach evaluation
-    val breachEvaluation = remember(telemetryEvents) {
-        BreachDetector.evaluateTelemetry(telemetryEvents)
+    // Up to now while a courier holds it; up to the handover once a receiver does (TripWindow). Worked out again at each
+    // look at the server (ui.checkedAt), so a courier's silence shows even when nothing new arrives (Gate 5 review S3).
+    val custodianRole = ui.members.firstOrNull { it.userId == ui.custody?.custodianId }?.role
+    val breachEvaluation = remember(telemetryEvents, shipment, ui.custody, custodianRole, ui.checkedAt) {
+        shipment?.let {
+            BreachDetector.evaluateForHandover(
+                it, telemetryEvents, TripWindow.end(ui.custody, custodianRole, System.currentTimeMillis())
+            )
+        } ?: BreachDetector.evaluateTelemetry(telemetryEvents)
     }
     val temperaturePassed = breachEvaluation.temperaturePassed
     val cumulativeExcursionStr = remember(breachEvaluation) {
@@ -183,27 +158,74 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
 
     // Cryptographic Hash Chain Integrity Check (State-Aware)
     val isSyncComplete = syncState == HistorySyncState.HISTORY_READY
-    val integrityEvaluation = remember(telemetryEvents, isSyncComplete) {
-        ShipmentIntegrityEvaluator.evaluate(telemetryEvents, isSyncComplete)
+    val integrityEvaluation = remember(telemetryEvents, isSyncComplete, shipment, serverHead) {
+        ShipmentIntegrityEvaluator.evaluate(
+            telemetryEvents,
+            isSyncComplete,
+            shipment?.genesisHash ?: HashChainService.UNBOUND_GENESIS,
+            serverHead
+        )
     }
 
-    // Historical Last Recorded Location
-    var lastRecordedLocation by remember { mutableStateOf<RemoteShipmentLocationDto?>(null) }
-    LaunchedEffect(shipmentId) {
-        if (shipmentId.isNotBlank()) {
-            runCatching {
-                lastRecordedLocation = remoteDataSource.getLatestShipmentLocation(shipmentId).getOrNull()
-            }
+    val isSyncing = syncState == HistorySyncState.HISTORY_LOADING || syncState == HistorySyncState.HISTORY_SYNCING
+
+    // A handover already recorded for this shipment, which this screen must show rather than replace
+    val storedHandover by viewModel.storedHandover.collectAsStateWithLifecycle()
+
+    // Who confirms is decided on the server: each person on their own phone, and custody only moves
+    // when both have. A shipment kept on this phone alone has nobody else to confirm.
+    val onServer = ui.onServer
+    val custody = ui.custody
+    val members = ui.members
+    val uploadIssues = ui.uploadIssues
+    val serverNotice = ui.notice
+    val clockIssues = remember(telemetryEvents) { ClockSkewDetector.detect(telemetryEvents) }
+    // With no signal the server can't say, so this phone answers: the one running the logger has custody,
+    // and the person's own role stands in for their role on the shipment.
+    val monitorOnly by viewModel.monitorOnly.collectAsStateWithLifecycle()
+    val isCustodian = onServer && (custody?.let { it.custodianId == me?.userId } ?: !monitorOnly)
+    val myRole = if (members.isEmpty()) me?.profile?.role else members.firstOrNull { it.userId == me?.userId }?.role
+    // A shipment on the server is only ever confirmed there, by someone signed in.
+    val needsSignIn = me == null && shipment?.genesisHash != null
+    val canRecord = !needsSignIn &&
+        (!onServer || (!isCustodian && (myRole == MemberRole.COURIER || myRole == MemberRole.RECEIVER)))
+
+    // A courier taking over from another courier records from then on, so they are asked for what recording in the
+    // background needs before their confirmation is sent, as Take Custody asks on Transit. The answer only limits
+    // recording; the confirmation is sent either way. Kept across a configuration change while the prompt is up.
+    val context = LocalContext.current
+    var pendingVerdict by rememberSaveable { mutableStateOf<HandoverVerdict?>(null) }
+    var pendingReason by rememberSaveable { mutableStateOf<String?>(null) }
+    val takeOverPermissions = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        pendingVerdict?.let { viewModel.record(it, pendingReason) }
+        pendingVerdict = null
+        pendingReason = null
+    }
+    val record: (HandoverVerdict, String?) -> Unit = { verdict, reason ->
+        val wanted = if (onServer && myRole == MemberRole.COURIER) RecordingPermissions.missing(context) else emptyList()
+        if (wanted.isEmpty()) {
+            viewModel.record(verdict, reason)
+        } else {
+            pendingVerdict = verdict
+            pendingReason = reason
+            takeOverPermissions.launch(wanted.toTypedArray())
         }
     }
 
-    var workerSigned by remember { mutableStateOf(true) }
-    var pharmacistSigned by remember { mutableStateOf(true) }
+    // Historical Last Recorded Location
+    val lastRecordedLocation = ui.lastLocation
 
-    var handoverResult by remember { mutableStateOf<HandoverOrchestratorResult?>(null) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var custodyTransferNotice by remember { mutableStateOf<String?>(null) }
-    var isProcessing by remember { mutableStateOf(false) }
+    // A second person confirms on their own phone, so nothing here stands in for them.
+    val workerSigned = true
+    val pharmacistSigned = true
+
+    val handoverResult = ui.result
+    val errorMessage = ui.error
+    val isProcessing = ui.processing
+    val vvmStage = ui.vvmStage
+    val shakeTest = ui.shakeTest
 
     Column(
         modifier = modifier
@@ -230,7 +252,7 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Historical Destination Inspection Report",
+                    text = "The trip's record, and the inspection at handover",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -317,7 +339,9 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = "Worker: ${shipment.workerId}   |   Logger: ${shipment.loggerId}",
+                    // On the server the sender's account ID stands in for a worker ID, which means nothing to a person.
+                    text = if (shipment.genesisHash == null) "Worker: ${shipment.workerId}   |   Logger: ${shipment.loggerId}"
+                    else "Logger: ${shipment.loggerId}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -339,6 +363,13 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
+                )
+                // Always shown, whatever else loads: the verdict below is about simulated readings (Gate 6 G6-16).
+                Text(
+                    text = if (onServer) HandoverScreenText.SIMULATED_ON_COURIERS_PHONE
+                    else HandoverScreenText.SIMULATED_ON_THIS_PHONE,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -388,7 +419,7 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("Time Above 8°C:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Time Out of Range:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             text = cumulativeExcursionStr,
                             fontWeight = FontWeight.Bold,
@@ -404,18 +435,25 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val (resultColor, resultText) = when (breachEvaluation.verdict) {
+                        TemperatureVerdict.PASS -> StatusGreen to "Temperature Result: ✓ IN RANGE"
+                        TemperatureVerdict.UNKNOWN -> StatusAmber to
+                            if (shipment?.journeyStartedAt == null) "Temperature Result: UNKNOWN (the trip's start isn't recorded)"
+                            else "Temperature Result: UNKNOWN (gap in the readings)"
+                        TemperatureVerdict.FAIL -> StatusRed to "Temperature Result: ⚠️ BREACH"
+                    }
                     Icon(
-                        imageVector = if (temperaturePassed) Icons.Default.CheckCircle else Icons.Default.Cancel,
+                        imageVector = if (temperaturePassed) Icons.Default.CheckCircle else Icons.Default.Warning,
                         contentDescription = null,
-                        tint = if (temperaturePassed) StatusGreen else StatusRed,
+                        tint = resultColor,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (temperaturePassed) "Temperature Result: ✓ IN RANGE (Safe: 2°C–8°C)" else "Temperature Result: ⚠️ BREACH DETECTED (> 5 min excursion)",
+                        text = resultText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (temperaturePassed) StatusGreen else StatusRed
+                        color = resultColor
                     )
                 }
             }
@@ -442,7 +480,7 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Chronological Audit Log",
+                        text = "Oldest first",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -458,16 +496,17 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
                         modifier = Modifier.padding(vertical = 8.dp)
                     )
                 } else {
-                    // Show compact table of historical telemetry (up to 15 events shown, scrollable)
-                    Column(
+                    // The whole trip, scrollable. Lazy, because a trip has hundreds of readings and a new one arrives
+                    // every minute; only the rows on screen are built. Out of range means the shipment's own product.
+                    val profile = ProductProfiles.byId(shipment.productProfileId)
+                    LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (telemetryEvents.size > 5) 160.dp else (telemetryEvents.size * 32).dp)
-                            .verticalScroll(rememberScrollState()),
+                            .height(if (telemetryEvents.size > 5) 160.dp else (telemetryEvents.size * 32).dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        telemetryEvents.forEach { event ->
-                            val isWarm = event.temperature > 8.0 || event.temperature < 2.0
+                        items(telemetryEvents, key = { it.id }) { event ->
+                            val isWarm = event.temperature !in profile.minC..profile.maxC
                             val tempColor = if (isWarm) StatusRed else StatusGreen
 
                             Surface(
@@ -498,7 +537,7 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "#${event.currentHash.take(6)}",
+                                            text = "#${event.seq}",
                                             fontFamily = FontFamily.Monospace,
                                             fontSize = 10.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -531,7 +570,7 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 5. INTEGRITY VERIFICATION
+        // 5. The record check: do the readings link up and end where the server's record ends
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -540,7 +579,7 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
-                    text = "INTEGRITY VERIFICATION",
+                    text = "RECORD CHECK",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -608,7 +647,8 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "✓ No alerts recorded during trip",
+                            // Only this phone's own alerts are kept here (Gate 5 review S4b).
+                            text = "✓ No alerts raised on this phone",
                             fontSize = 12.sp,
                             color = StatusGreen,
                             fontWeight = FontWeight.Medium
@@ -695,18 +735,25 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = String.format(Locale.US, "Lat: %.5f, Lon: %.5f (±%.1fm)", loc.latitude, loc.longitude, loc.accuracy),
+                                text = String.format(Locale.US, "Lat: %.5f, Lon: %.5f (±%.1fm)", loc.latitude, loc.longitude, loc.accuracyMeters),
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "Recorded at: ${timeFormatter.format(Date(loc.timestamp))}",
+                                text = "Recorded at: ${timeFormatter.format(Date(loc.deviceTimestamp))}",
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
+                } else if (onServer && myRole != MemberRole.SENDER) {
+                    // The server may hold fixes this person isn't allowed to read (S8), so "none recorded" would be wrong.
+                    Text(
+                        text = LocationPrivacy.HIDDEN,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 } else {
                     Text(
                         text = "No GPS fix recorded for this consignment.",
@@ -719,80 +766,82 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 8. CUSTODY SIGN-OFF
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Text(
-                    text = "CUSTODY SIGN-OFF",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = workerSigned,
-                        onCheckedChange = { workerSigned = it }
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Column {
-                        Text("Logistics Courier / Worker Sign-off", fontWeight = FontWeight.Medium, fontSize = 12.sp)
-                        Text("Confirms physical delivery of intact thermal package", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = pharmacistSigned,
-                        onCheckedChange = { pharmacistSigned = it }
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Column {
-                        Text("Receiving Pharmacist Sign-off", fontWeight = FontWeight.Medium, fontSize = 12.sp)
-                        Text("Confirms receipt, inspection, and formal custody acceptance", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
+        // 8. WHO CONFIRMS
+        HandoverParties(
+            onServer = onServer,
+            needsSignIn = needsSignIn,
+            isCustodian = isCustodian,
+            myUserId = me?.userId,
+            myRole = myRole,
+            members = members,
+            clockIssues = clockIssues,
+            uploadIssues = uploadIssues,
+            busy = isProcessing,
+            onRelease = { member -> viewModel.release(member.userId) },
+            onRefresh = { viewModel.refresh() }
+        )
 
         Spacer(modifier = Modifier.height(16.dp))
 
         // 9. FINAL VERDICT & EXECUTE CUSTODY HANDOVER
-        val isPendingSync = integrityEvaluation.state == IntegrityVerificationState.PENDING_SYNC
+        // A logger check not back yet is not "not checked": nothing is judged, or offered, until it is (Gate 4 review).
+        val isLoggerPending = ui.loggerCheck == null
+        val isPendingSync = isSyncing || isLoggerPending
         val isVerified = integrityEvaluation.state == IntegrityVerificationState.VERIFIED
-        val preliminaryPass = temperaturePassed && isVerified && workerSigned && pharmacistSigned
+        val computedEvaluation = HandoverVerdictEngine.evaluate(
+            temperature = breachEvaluation.verdict,
+            integrityPassed = isVerified,
+            workerSigned = workerSigned,
+            pharmacistSigned = pharmacistSigned,
+            vvmStage = vvmStage,
+            shakeTest = shakeTest,
+            historyAvailable = integrityEvaluation.state != IntegrityVerificationState.PENDING_SYNC,
+            // The same check the confirmation records (ServerHandover.loggerCheck), so the screen shows what is sent.
+            loggerCheck = ui.loggerCheck?.outcome ?: LoggerCheckOutcome.UNKNOWN,
+            tripStartKnown = shipment?.journeyStartedAt != null
+        )
+        val preliminaryVerdict = computedEvaluation.verdict
+
+        ui.loggerCheck?.takeIf { it.outcome != LoggerCheckOutcome.NOT_CHECKED }?.let { logger ->
+            Text(
+                text = "LOGGER: ${logger.outcome.name}",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = if (logger.outcome == LoggerCheckOutcome.PASSED) StatusGreen else StatusAmber
+            )
+            logger.reasons.forEach { reason ->
+                Text(text = reason, style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+        }
 
         val verdictColor = when {
             isPendingSync -> StatusAmber
-            preliminaryPass -> StatusGreen
+            preliminaryVerdict == HandoverVerdict.PASS -> StatusGreen
+            preliminaryVerdict == HandoverVerdict.UNKNOWN -> StatusAmber
             else -> StatusRed
         }
         val verdictIcon = when {
             isPendingSync -> Icons.Default.Sync
-            preliminaryPass -> Icons.Default.CheckCircle
+            preliminaryVerdict == HandoverVerdict.PASS -> Icons.Default.CheckCircle
+            preliminaryVerdict == HandoverVerdict.UNKNOWN -> Icons.Default.Warning
             else -> Icons.Default.Cancel
         }
         val verdictTitle = when {
-            isPendingSync -> "INTEGRITY VERIFICATION PENDING"
-            preliminaryPass -> "FINAL VERDICT: PASS"
-            else -> "FINAL VERDICT: FAIL"
+            isPendingSync -> ShipmentIntegrityEvaluator.RECORD_CHECK_WAITING
+            else -> "FINAL VERDICT: ${preliminaryVerdict.name}"
         }
         val verdictSubtitle = when {
-            isPendingSync -> "Waiting for complete telemetry history before integrity verification"
-            preliminaryPass -> "Eligible for Acceptance"
-            integrityEvaluation.state == IntegrityVerificationState.TAMPER_DETECTED -> "Ineligible / Tamper Detected"
-            else -> "Ineligible / Requirements Unmet"
+            isSyncing -> "Waiting for every reading before the record can be checked"
+            isLoggerPending -> LOGGER_CHECK_WAITING
+            preliminaryVerdict == HandoverVerdict.PASS -> "Eligible for Acceptance"
+            preliminaryVerdict == HandoverVerdict.UNKNOWN &&
+                HandoverFailureReason.TRIP_START_UNKNOWN in computedEvaluation.failureReasons ->
+                "The trip's start isn't recorded, so the shipment is held"
+            preliminaryVerdict == HandoverVerdict.UNKNOWN -> "The readings have a gap, so the shipment is held"
+            integrityEvaluation.state == IntegrityVerificationState.TAMPER_DETECTED ->
+                "Not eligible: the record doesn't add up"
+            else -> "Not eligible: the checks above aren't met"
         }
 
         Surface(
@@ -838,64 +887,44 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Button(
-            onClick = {
-                isProcessing = true
-                errorMessage = null
-                custodyTransferNotice = null
-                coroutineScope.launch {
-                    try {
-                        val result = RepositoryProvider.handoverOrchestrator.processHandover(
-                            shipmentId = shipment.id,
-                            temperaturePassed = temperaturePassed,
-                            workerSigned = workerSigned,
-                            pharmacistSigned = pharmacistSigned
-                        )
-                        if (result.isSuccess) {
-                            val res = result.getOrNull()
-                            handoverResult = res
-                            // If verdict is PASS, transfer custody to this receiving device
-                            if (res?.handover?.verdict == HandoverVerdict.PASS) {
-                                val myDeviceId = DeviceIdProvider.getDeviceId(context)
-                                val custodyResult = remoteDataSource.transferCustodyWithConfirmation(
-                                    shipmentId = shipment.id,
-                                    newDeviceId = myDeviceId,
-                                    custodyState = "TRANSFERRED"
-                                )
-                                if (custodyResult.isSuccess) {
-                                    custodyTransferNotice = "CUSTODY TRANSFERRED to this device ($myDeviceId)"
-                                } else {
-                                    val err = custodyResult.exceptionOrNull()
-                                    custodyTransferNotice = formatCustodyErrorMessage(err)
-                                }
-                            }
-                        } else {
-                            errorMessage = result.exceptionOrNull()?.message ?: "Handover processing failed"
-                        }
-                    } catch (e: Exception) {
-                        errorMessage = e.message ?: "Unknown error"
-                    } finally {
-                        isProcessing = false
-                    }
-                }
+        if (canRecord) HandoverDecisionForm(
+            evaluation = computedEvaluation,
+            vvmStage = vvmStage,
+            onVvmStageChange = viewModel::setVvmStage,
+            shakeTest = shakeTest,
+            onShakeTestChange = viewModel::setShakeTest,
+            enabled = !isProcessing && !isPendingSync && handoverResult == null && storedHandover == null,
+            waitingLabel = when {
+                isProcessing -> "Evaluating & Recording Handover..."
+                isSyncing -> "Waiting for Complete History..."
+                isLoggerPending -> "Waiting for the Logger Check..."
+                handoverResult != null || storedHandover != null -> "Handover Recorded"
+                else -> null
             },
-            enabled = !isProcessing && preliminaryPass,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary
-            )
-        ) {
-            Icon(imageVector = if (isPendingSync) Icons.Default.Sync else Icons.Default.Verified, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
+            onRecord = record,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (syncState == HistorySyncState.SYNC_ERROR) {
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
-                when {
-                    isProcessing -> "Evaluating & Sealing Handover..."
-                    isPendingSync -> "Waiting for Complete History..."
-                    !preliminaryPass -> "Cannot Handover (Verdict FAIL)"
-                    else -> "Execute Custody Handover"
-                }
+                text = "The readings couldn't be fetched. You can still record what you found, or try again.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            TextButton(
+                onClick = { viewModel.retryHistory() }
+            ) {
+                Text("Try Again")
+            }
+        }
+
+        val recorded = storedHandover
+        if (recorded != null && handoverResult == null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Recorded: ${recorded.verdict.name}" + (recorded.reason?.let { ". Reason: $it" } ?: ""),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold
             )
         }
 
@@ -908,56 +937,9 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
             )
         }
 
-        if (custodyTransferNotice != null) {
+        serverNotice?.let {
             Spacer(modifier = Modifier.height(10.dp))
-            val isSuccess = custodyTransferNotice!!.startsWith("CUSTODY TRANSFERRED")
-            val isWaitingNetwork = custodyTransferNotice!!.startsWith("Waiting for network")
-            val noticeColor = when {
-                isSuccess -> StatusGreen
-                isWaitingNetwork -> StatusAmber
-                else -> StatusRed
-            }
-            Text(
-                text = custodyTransferNotice!!,
-                color = noticeColor,
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            if (!isSuccess && handoverResult?.handover?.verdict == HandoverVerdict.PASS) {
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = {
-                        isProcessing = true
-                        coroutineScope.launch {
-                            try {
-                                val myDeviceId = DeviceIdProvider.getDeviceId(context)
-                                val custodyResult = remoteDataSource.transferCustodyWithConfirmation(
-                                    shipmentId = shipment.id,
-                                    newDeviceId = myDeviceId,
-                                    custodyState = "TRANSFERRED"
-                                )
-                                if (custodyResult.isSuccess) {
-                                    custodyTransferNotice = "CUSTODY TRANSFERRED to this device ($myDeviceId)"
-                                } else {
-                                    val err = custodyResult.exceptionOrNull()
-                                    custodyTransferNotice = formatCustodyErrorMessage(err)
-                                }
-                            } catch (e: Exception) {
-                                custodyTransferNotice = formatCustodyErrorMessage(e)
-                            } finally {
-                                isProcessing = false
-                            }
-                        }
-                    },
-                    enabled = !isProcessing,
-                    modifier = Modifier.fillMaxWidth().height(40.dp)
-                ) {
-                    Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Retry Custody Transfer to Network", fontSize = 12.sp)
-                }
-            }
+            Text(text = it, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
         }
 
         // Post-execution Summary Card
@@ -965,7 +947,11 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
             Spacer(modifier = Modifier.height(16.dp))
             val result = handoverResult!!
             val isPass = result.handover.verdict == HandoverVerdict.PASS
-            val bannerColor = if (isPass) StatusGreen else StatusRed
+            val bannerColor = when (result.handover.verdict) {
+                HandoverVerdict.PASS -> StatusGreen
+                HandoverVerdict.UNKNOWN -> StatusAmber
+                HandoverVerdict.FAIL -> StatusRed
+            }
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -987,7 +973,7 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "OFFICIAL RECORD: ${result.handover.verdict.name}",
+                                text = "RECORDED: ${result.handover.verdict.name}",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = bannerColor
@@ -1010,18 +996,18 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    if (!isPass && result.evaluation.failureReasons.isNotEmpty()) {
+                    if (isPass) {
                         Text(
-                            text = "Failure Reasons: " + result.evaluation.failureReasons.joinToString { it.name },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = StatusRed,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    } else if (isPass) {
-                        Text(
-                            text = "All 4 criteria satisfied. Handover officially sealed in immutable Room storage.",
+                            text = "No problems found in the checks made. Handover recorded on this device.",
                             style = MaterialTheme.typography.bodySmall,
                             color = StatusGreen
+                        )
+                    } else {
+                        Text(
+                            text = "Reason: ${result.handover.reason}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = bannerColor,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
 
@@ -1032,7 +1018,118 @@ fun HandoverScreen(modifier: Modifier = Modifier) {
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    if (result.updatedShipment.status == ShipmentStatus.QUARANTINED) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = { viewModel.requestReplacement() },
+                            enabled = !isProcessing,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Request Replacement")
+                        }
+                    }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Who has to confirm, and what the uploads and clocks show. These checks say which phone uploaded and
+ * whether times add up, not that the readings are true.
+ */
+@Composable
+private fun HandoverParties(
+    onServer: Boolean,
+    needsSignIn: Boolean,
+    isCustodian: Boolean,
+    myUserId: String?,
+    myRole: MemberRole?,
+    members: List<ShipmentMember>,
+    clockIssues: List<ClockIssue>,
+    uploadIssues: List<UploadIssue>?,
+    busy: Boolean,
+    onRelease: (ShipmentMember) -> Unit,
+    onRefresh: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(text = "WHO CONFIRMS", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(6.dp))
+
+            if (needsSignIn) {
+                Text("Sign in to confirm this shipment. It's on the server.", style = MaterialTheme.typography.bodySmall)
+            } else if (!onServer) {
+                Text(
+                    "Local only. On a real handover the courier and the receiver each confirm on their own " +
+                        "phone, and the server moves custody.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            } else if (isCustodian) {
+                val candidates = members.filter { it.userId != myUserId && it.role != MemberRole.SENDER }
+                var chosen by remember(candidates) { mutableStateOf(candidates.firstOrNull()) }
+                Text(
+                    "You have custody. Choose who takes over, then confirm. Your readings are sent first.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                chosen?.let { selected ->
+                    OptionSelector(
+                        title = "Taking Over",
+                        options = candidates,
+                        selected = selected,
+                        label = { it.displayName ?: roleLabel(it.role) },
+                        onSelect = { chosen = it }
+                    )
+                }
+                Button(
+                    onClick = { chosen?.let(onRelease) },
+                    enabled = !busy && chosen != null,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Confirm Handover")
+                }
+            } else if (myRole == MemberRole.COURIER || myRole == MemberRole.RECEIVER) {
+                Text(
+                    "Record what you found below. Custody moves once the person handing over confirms too.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            } else {
+                Text("Only the people handing over can confirm.", style = MaterialTheme.typography.bodySmall)
+            }
+
+            if (onServer) {
+                TextButton(onClick = onRefresh) { Text("Check Again") }
+            }
+
+            val ahead = clockIssues.count { it.type == ClockIssueType.AHEAD_OF_SERVER }
+            val backwards = clockIssues.count { it.type == ClockIssueType.BACKWARDS }
+            if (ahead > 0 || backwards > 0) {
+                Text(
+                    "Clock: $ahead readings are dated after they reached the server, and $backwards are " +
+                        "earlier than the reading before.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StatusAmber
+                )
+            }
+
+            uploadIssues?.let { issues ->
+                Text(
+                    text = if (issues.isEmpty()) {
+                        "Every upload is signed by the phone that sent it. This shows which phone uploaded, " +
+                            "not that the readings are true."
+                    } else {
+                        "${issues.size} upload checks failed: " +
+                            issues.joinToString { "${it.type.name} at ${it.firstSeq}-${it.lastSeq}" }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (issues.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else StatusRed
+                )
             }
         }
     }

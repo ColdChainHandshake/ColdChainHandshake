@@ -1,367 +1,298 @@
 package com.coldchain.handshake.data.remote
 
-import com.coldchain.handshake.data.network.NetworkMonitor
-import com.coldchain.handshake.data.remote.dto.RemoteAlertDto
-import com.coldchain.handshake.data.remote.dto.RemoteHandoverDto
-import com.coldchain.handshake.data.remote.dto.RemoteShipmentDto
-import com.coldchain.handshake.data.remote.dto.RemoteTemperatureEventDto
-import com.coldchain.handshake.models.Alert
-import com.coldchain.handshake.models.AlertType
-import com.coldchain.handshake.models.EscalationLevel
-import com.coldchain.handshake.models.Handover
+import com.coldchain.handshake.crypto.DeviceSigner
+import com.coldchain.handshake.crypto.HashChainService
+import com.coldchain.handshake.crypto.IntegrityVerificationState
+import com.coldchain.handshake.crypto.ShipmentIntegrityEvaluator
+import com.coldchain.handshake.crypto.UploadAudit
 import com.coldchain.handshake.models.HandoverVerdict
-import com.coldchain.handshake.models.Shipment
+import com.coldchain.handshake.models.ProductProfiles
 import com.coldchain.handshake.models.ShipmentStatus
 import com.coldchain.handshake.models.SyncStatus
 import com.coldchain.handshake.models.TemperatureEvent
-import com.coldchain.handshake.repository.FakeAlertDao
-import com.coldchain.handshake.repository.FakeHandoverDao
-import com.coldchain.handshake.repository.FakeShipmentDao
-import com.coldchain.handshake.repository.FakeTemperatureEventDao
-import com.coldchain.handshake.repository.ShipmentRepositoryImpl
-import com.coldchain.handshake.repository.SyncServiceImpl
-import com.coldchain.handshake.repository.TelemetryRepositoryImpl
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
+import com.coldchain.handshake.repository.ColdChainRemote
+import com.coldchain.handshake.repository.HandoverConfirmation
+import com.coldchain.handshake.repository.HandoverState
+import com.coldchain.handshake.repository.MemberRole
+import com.coldchain.handshake.repository.ReadingUploader
+import com.coldchain.handshake.repository.RemoteRejection
+import com.coldchain.handshake.repository.ShipmentHistorySyncCoordinator
+import com.coldchain.handshake.repository.impl.InMemoryTelemetryRepository
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.MemoryCodeVerifierCache
+import io.github.jan.supabase.auth.MemorySessionManager
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.serializer.KotlinXSerializer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runTest
-import org.junit.After
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import java.util.UUID
 
 /**
- * LIVE Integration Test Suite executing REAL cloud writes and reads
- * against the live Supabase instance using production SupabaseRemoteDataSource.
+ * A whole handover through real PostgREST and GoTrue, with three accounts on three clients, using the
+ * app's own remote, uploader and checks. Run it only against a project you own, such as the local stack:
+ *
+ * ```
+ * CCH_LIVE_SUPABASE_URL=http://127.0.0.1:54321 CCH_LIVE_SUPABASE_KEY=<anon key> ./gradlew testDebugUnitTest
+ * ```
+ *
+ * It signs up three new accounts with passwords each run, so the project must allow sign-up without email
+ * confirmation. The build excludes it otherwise, and refuses the demo project.
  */
 class LiveSupabaseIntegrationTest {
 
-    private lateinit var realDataSource: SupabaseRemoteDataSource
-    private val testPrefix = "live-test-"
+    private val url = System.getenv("CCH_LIVE_SUPABASE_URL") ?: error("Set CCH_LIVE_SUPABASE_URL")
+    private val key = System.getenv("CCH_LIVE_SUPABASE_KEY") ?: error("Set CCH_LIVE_SUPABASE_KEY")
+    private val run = UUID.randomUUID().toString().take(8)
 
-    private val testShipmentId = "${testPrefix}ship-001"
-    private val testEventId = "${testPrefix}evt-001"
-    private val testAlertId = "${testPrefix}alt-001"
-    private val testHandoverId = "${testPrefix}hnd-001"
-
-    private val testAutoShipmentId = "${testPrefix}ship-auto-001"
-    private val testAutoEventId = "${testPrefix}evt-auto-001"
-    private val testFailShipmentId = "${testPrefix}ship-fail-001"
-
-    @Before
-    fun setup() {
-        realDataSource = SupabaseRemoteDataSource()
-        cleanupTestData()
-    }
-
-    @After
-    fun tearDown() {
-        cleanupTestData()
-    }
-
-    private fun cleanupTestData() = runBlocking {
-        // Delete all temporary test records from live Supabase
-        realDataSource.deleteTemperatureEvent(testEventId)
-        realDataSource.deleteTemperatureEvent(testAutoEventId)
-        realDataSource.deleteAlert(testAlertId)
-        realDataSource.deleteHandover(testHandoverId)
-        realDataSource.deleteShipment(testShipmentId)
-        realDataSource.deleteShipment(testAutoShipmentId)
-        realDataSource.deleteShipment(testFailShipmentId)
-    }
-
-    @Test
-    fun test1_verifySelectOnAllFourTables() = runBlocking {
-        // SELECT on public.shipments
-        val shipmentsResult = realDataSource.getShipments()
-        assertTrue("SELECT shipments should succeed", shipmentsResult.isSuccess)
-
-        // SELECT on public.temperature_events
-        val eventsResult = realDataSource.getTemperatureEvents("non-existent-id")
-        assertTrue("SELECT temperature_events should succeed", eventsResult.isSuccess)
-
-        // SELECT on public.alerts
-        val alertsResult = realDataSource.getAlerts("non-existent-id")
-        assertTrue("SELECT alerts should succeed", alertsResult.isSuccess)
-
-        // SELECT on public.handovers
-        val handoverResult = realDataSource.getHandover("non-existent-id")
-        assertTrue("SELECT handovers should succeed", handoverResult.isSuccess)
-    }
-
-    @Test
-    fun test2_liveShipmentUpsertAndReadBack() = runBlocking {
-        val shipmentDto = RemoteShipmentDto(
-            id = testShipmentId,
-            qrCode = "QR_LIVE_SHIP_001",
-            loggerId = "LOG_LIVE_001",
-            origin = "Central Cold Store",
-            destination = "Regional Clinic 5",
-            workerId = "WORKER_LIVE_99",
-            status = ShipmentStatus.DISPATCHED.name
-        )
-
-        // 1. Write to live Supabase
-        val upsertRes = realDataSource.upsertShipment(shipmentDto)
-        assertTrue("Live shipment upsert should succeed", upsertRes.isSuccess)
-
-        // 2. Read back from live Supabase
-        val readList = realDataSource.getShipments().getOrThrow()
-        val found = readList.find { it.id == testShipmentId }
-        assertNotNull("Inserted shipment should be found in live Supabase", found)
-        assertEquals(testShipmentId, found?.id)
-        assertEquals("QR_LIVE_SHIP_001", found?.qrCode)
-        assertEquals("Central Cold Store", found?.origin)
-        assertEquals("Regional Clinic 5", found?.destination)
-        assertEquals("DISPATCHED", found?.status)
-    }
-
-    @Test
-    fun test3_liveTemperatureEventUpsertAndReadBack_preservesExactTelemetryFields() = runBlocking {
-        val exactTimestamp = 1719999123456L
-        val exactPreviousHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        val exactCurrentHash = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
-
-        val eventDto = RemoteTemperatureEventDto(
-            id = testEventId,
-            shipmentId = testShipmentId,
-            loggerId = "LOG_LIVE_001",
-            timestamp = exactTimestamp,
-            temperature = 4.35,
-            previousHash = exactPreviousHash,
-            currentHash = exactCurrentHash,
-            syncStatus = "SYNCED"
-        )
-
-        // Write to live Supabase
-        val upsertRes = realDataSource.upsertTemperatureEvent(eventDto)
-        assertTrue("Live temperature event upsert should succeed", upsertRes.isSuccess)
-
-        // Read back from live Supabase
-        val events = realDataSource.getTemperatureEvents(testShipmentId).getOrThrow()
-        val found = events.find { it.id == testEventId }
-        assertNotNull("Inserted temperature event should be found in live Supabase", found)
-        assertEquals(exactTimestamp, found?.timestamp)
-        assertEquals(4.35, found?.temperature ?: 0.0, 0.0001)
-        assertEquals(exactPreviousHash, found?.previousHash)
-        assertEquals(exactCurrentHash, found?.currentHash)
-    }
-
-    @Test
-    fun test4_liveAlertUpsertAndReadBack() = runBlocking {
-        val alertDto = RemoteAlertDto(
-            id = testAlertId,
-            shipmentId = testShipmentId,
-            type = AlertType.TEMPERATURE_BREACH.name,
-            message = "Live thermal excursion breach alert",
-            timestamp = 1719999200000L,
-            escalationLevel = EscalationLevel.SUPERVISOR.name,
-            acknowledged = false
-        )
-
-        val upsertRes = realDataSource.upsertAlert(alertDto)
-        assertTrue("Live alert upsert should succeed", upsertRes.isSuccess)
-
-        val alerts = realDataSource.getAlerts(testShipmentId).getOrThrow()
-        val found = alerts.find { it.id == testAlertId }
-        assertNotNull("Inserted alert should be found in live Supabase", found)
-        assertEquals(testAlertId, found?.id)
-        assertEquals("TEMPERATURE_BREACH", found?.type)
-        assertEquals("SUPERVISOR", found?.escalationLevel)
-        assertEquals(false, found?.acknowledged)
-    }
-
-    @Test
-    fun test5_liveHandoverUpsertAndReadBack() = runBlocking {
-        val handoverDto = RemoteHandoverDto(
-            id = testHandoverId,
-            shipmentId = testShipmentId,
-            workerSigned = true,
-            pharmacistSigned = true,
-            integrityVerified = true,
-            temperaturePassed = true,
-            verdict = HandoverVerdict.PASS.name,
-            timestamp = 1719999300000L
-        )
-
-        val upsertRes = realDataSource.upsertHandover(handoverDto)
-        assertTrue("Live handover upsert should succeed", upsertRes.isSuccess)
-
-        val found = realDataSource.getHandover(testShipmentId).getOrThrow()
-        assertNotNull("Inserted handover should be found in live Supabase", found)
-        assertEquals(testHandoverId, found?.id)
-        assertEquals(testShipmentId, found?.shipmentId)
-        assertEquals("PASS", found?.verdict)
-        assertEquals(true, found?.workerSigned)
-        assertEquals(true, found?.integrityVerified)
-    }
-
-    @Test
-    fun test6_retryExactSameIds_doesNotDuplicateRecords() = runBlocking {
-        val shipmentDto = RemoteShipmentDto(
-            id = testShipmentId,
-            qrCode = "QR_LIVE_SHIP_001",
-            loggerId = "LOG_LIVE_001",
-            origin = "Origin",
-            destination = "Destination",
-            workerId = "WRK",
-            status = "CREATED"
-        )
-
-        // Upsert 1
-        realDataSource.upsertShipment(shipmentDto)
-
-        // Upsert 2 (Retry with same ID)
-        val retryRes = realDataSource.upsertShipment(shipmentDto)
-        assertTrue("Retry upsert should succeed", retryRes.isSuccess)
-
-        // Verify count of rows with this ID is exactly 1
-        val all = realDataSource.getShipments().getOrThrow()
-        val matching = all.filter { it.id == testShipmentId }
-        assertEquals("Idempotent upsert must not create duplicate records", 1, matching.size)
-    }
-
-    @Test
-    fun test7_realOfflineAndReconnectAutomaticSync() = runBlocking {
-        val shipmentDao = FakeShipmentDao()
-        val temperatureDao = FakeTemperatureEventDao()
-        val alertDao = FakeAlertDao()
-        val handoverDao = FakeHandoverDao()
-
-        val shipmentRepo = ShipmentRepositoryImpl(shipmentDao)
-        val telemetryRepo = TelemetryRepositoryImpl(temperatureDao)
-
-        // Start offline
-        val offlineMonitor = LiveTestNetworkMonitor(isInitiallyOnline = false)
-        val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-        val syncService = SyncServiceImpl(
-            shipmentDao = shipmentDao,
-            temperatureEventDao = temperatureDao,
-            alertDao = alertDao,
-            handoverDao = handoverDao,
-            remoteDataSource = realDataSource, // REAL live Supabase datasource!
-            networkMonitor = offlineMonitor,
-            coroutineScope = backgroundScope
-        )
-
-        // 1. Save shipment and temperature event locally while offline
-        val shipment = Shipment(
-            id = testAutoShipmentId,
-            qrCode = "QR_AUTO",
-            loggerId = "LOG_AUTO",
-            origin = "Station 1",
-            destination = "Station 2",
-            workerId = "WORKER_AUTO",
-            status = ShipmentStatus.DISPATCHED
-        )
-        val event = TemperatureEvent(
-            id = testAutoEventId,
-            shipmentId = testAutoShipmentId,
-            loggerId = "LOG_AUTO",
-            timestamp = 1719999555000L,
-            temperature = 3.9,
-            previousHash = "0000",
-            currentHash = "1111",
-            syncStatus = SyncStatus.PENDING
-        )
-
-        shipmentRepo.saveShipment(shipment)
-        telemetryRepo.saveTemperature(event)
-
-        assertEquals(1, shipmentDao.getPendingShipments().size)
-        assertEquals(1, temperatureDao.getPendingEvents().size)
-
-        // 2. Restore network connectivity
-        offlineMonitor.setOnline(true)
-
-        // 3. Await automatic reconnect sync without manual syncPendingData() call
-        var attempts = 0
-        var remoteConfirmed = false
-        while (!remoteConfirmed && attempts < 50) {
-            delay(200)
-            attempts++
-            val shipments = realDataSource.getShipments().getOrNull()
-            if (shipments?.any { it.id == testAutoShipmentId } == true && temperatureDao.getPendingEvents().isEmpty()) {
-                remoteConfirmed = true
-            }
+    private fun client(): SupabaseClient = createSupabaseClient(url, key) {
+        defaultSerializer = KotlinXSerializer(Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+            explicitNulls = false
+        })
+        install(Postgrest)
+        install(Auth) {
+            sessionManager = MemorySessionManager()
+            codeVerifierCache = MemoryCodeVerifierCache()
+            autoLoadFromStorage = false
+            alwaysAutoRefresh = false
+            enableLifecycleCallbacks = false
         }
-        backgroundScope.cancel()
+    }
 
-        assertTrue("Real Supabase must receive data via automatic reconnect sync", remoteConfirmed)
-        assertEquals(0, shipmentDao.getPendingShipments().size)
-        assertEquals(0, temperatureDao.getPendingEvents().size)
-        assertEquals(SyncStatus.SYNCED, telemetryRepo.getTemperatures(testAutoShipmentId).first().first().syncStatus)
+    private class SoftwareSigner : DeviceSigner {
+        private val keys = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        override val publicKey: String = Base64.getEncoder().encodeToString(keys.public.encoded)
+        override fun sign(payload: ByteArray): String = Signature.getInstance("SHA256withECDSA").run {
+            initSign(keys.private)
+            update(payload)
+            Base64.getEncoder().encodeToString(sign())
+        }
+    }
+
+    private inner class Person(name: String, val role: MemberRole) {
+        val email = "$name-$run@example.com"
+        val client = client()
+        val remote: ColdChainRemote = SupabaseColdChainRemote(client)
+        val deviceId = UUID.randomUUID().toString()
+        val signer = SoftwareSigner()
+
+        suspend fun join() {
+            client.auth.signUpWith(Email) {
+                email = this@Person.email
+                password = "password-$run"
+            }
+            remote.completeProfile(role.name.lowercase(), role).getOrThrow()
+            remote.registerDevice(deviceId, signer.publicKey).getOrThrow()
+        }
+
+        val userId: String get() = client.auth.currentUserOrNull()!!.id
+    }
+
+    // Readings 20 s apart, ending just before now. The server refuses one dated more than 5 minutes before the
+    // shipment was created, which the first real run of this test showed for a minute's spacing.
+    private fun chain(genesis: String, shipmentId: String, count: Int): List<TemperatureEvent> {
+        val now = System.currentTimeMillis()
+        return HashChainService.buildChain(
+            (count downTo 1).map { back ->
+                TemperatureEvent(
+                    "TE-$back", shipmentId, "LOG-$run", now - back * 20_000L, 5.0, "", "", SyncStatus.PENDING
+                )
+            },
+            genesis
+        )
     }
 
     @Test
-    fun test8_realFailureAndRetryBehavior() = runBlocking {
-        val shipmentDao = FakeShipmentDao()
-        val temperatureDao = FakeTemperatureEventDao()
-        val alertDao = FakeAlertDao()
-        val handoverDao = FakeHandoverDao()
+    fun aShipmentGoesFromSenderToReceiverAndEveryShortcutIsRefused() = runBlocking {
+        val sender = Person("sender", MemberRole.SENDER)
+        val courier = Person("courier", MemberRole.COURIER)
+        val receiver = Person("receiver", MemberRole.RECEIVER)
+        listOf(sender, courier, receiver).forEach { it.join() }
+        val shipmentId = "SHIP-$run"
 
-        val shipmentRepo = ShipmentRepositoryImpl(shipmentDao)
-        val offlineMonitor = LiveTestNetworkMonitor(isInitiallyOnline = false)
+        // The sender creates, names the people and dispatches.
+        val created = sender.remote.createShipment(
+            shipmentId, ProductProfiles.DEFAULT.id, "LOG-$run", "Depot", "Clinic"
+        ).getOrThrow()
+        sender.remote.addMember(shipmentId, courier.email, MemberRole.COURIER).getOrThrow()
+        sender.remote.addMember(shipmentId, receiver.email, MemberRole.RECEIVER).getOrThrow()
+        sender.remote.dispatchShipment(shipmentId).getOrThrow()
 
-        val syncService = SyncServiceImpl(
-            shipmentDao = shipmentDao,
-            temperatureEventDao = temperatureDao,
-            alertDao = alertDao,
-            handoverDao = handoverDao,
-            remoteDataSource = realDataSource,
-            networkMonitor = offlineMonitor
+        // The genesis anyone can derive from the manifest matches the one the server built.
+        val asCourierSees = courier.remote.getShipment(shipmentId).getOrThrow()!!
+        assertEquals(created.genesisHash, asCourierSees.genesisHash)
+
+        // Nobody else can take custody, and the courier can.
+        assertEquals(RemoteRejection.NOT_ALLOWED, (receiver.remote.startCustody(shipmentId, receiver.deviceId).exceptionOrNull() as RemoteRejection).code)
+        courier.remote.startCustody(shipmentId, courier.deviceId).getOrThrow()
+
+        // The courier uploads signed readings through the app's own uploader.
+        val readings = chain(created.genesisHash, shipmentId, 8)
+        val uploaded = ReadingUploader(courier.remote, courier.signer, { courier.deviceId }, maxBatchSize = 5)
+            .upload(shipmentId, readings).getOrThrow()
+        assertEquals(8L, uploaded.head.count)
+
+        // Shortcuts are refused: a stale head, an edited reading, a reading from someone without custody.
+        val next = chain(created.genesisHash, shipmentId, 9).last()
+        val stale = courier.remote.appendReadings(shipmentId, listOf(next), created.genesisHash, courier.deviceId, "s")
+        assertEquals(RemoteRejection.STALE_HEAD, (stale.exceptionOrNull() as RemoteRejection).code)
+        val edited = courier.remote.appendReadings(
+            shipmentId, listOf(next.copy(temperature = 4.0)), uploaded.head.headHash, courier.deviceId, "s"
         )
+        assertEquals(RemoteRejection.HASH, (edited.exceptionOrNull() as RemoteRejection).code)
+        val notCustodian = receiver.remote.appendReadings(shipmentId, listOf(next), uploaded.head.headHash, receiver.deviceId, "s")
+        assertEquals(RemoteRejection.NOT_ALLOWED, (notCustodian.exceptionOrNull() as RemoteRejection).code)
 
-        val shipment = Shipment(
-            id = testFailShipmentId,
-            qrCode = "QR_FAIL",
-            loggerId = "LOG_FAIL",
-            origin = "Origin",
-            destination = "Dest",
-            workerId = "WRK",
-            status = ShipmentStatus.CREATED
+        // The receiver downloads the history, which matches the server, with every upload's signature good.
+        val receiverPhone = InMemoryTelemetryRepository()
+        val history = ShipmentHistorySyncCoordinator(receiverPhone, receiver.remote)
+        history.hydrateHistory(shipmentId).getOrThrow()
+        val events = receiverPhone.getTemperatures(shipmentId).first()
+        val integrity = ShipmentIntegrityEvaluator.evaluate(events, true, created.genesisHash, history.getServerHead(shipmentId).value)
+        assertEquals(IntegrityVerificationState.VERIFIED, integrity.state)
+        assertTrue(events.all { it.receivedAt != null })
+        val batches = receiver.remote.getBatches(shipmentId).getOrThrow()
+        assertEquals(2, batches.size)
+        assertTrue(UploadAudit.check(shipmentId, batches, events).isEmpty())
+
+        // One phone can't confirm for someone else.
+        val head = uploaded.head.headHash
+        val borrowed = receiver.remote.confirmHandover(
+            HandoverConfirmation(shipmentId, 1, courier.deviceId, head, verdict = HandoverVerdict.PASS)
         )
-        shipmentRepo.saveShipment(shipment)
+        assertEquals(RemoteRejection.DEVICE, (borrowed.exceptionOrNull() as RemoteRejection).code)
 
-        // Offline attempt fails
-        val failResult = syncService.syncPendingData()
-        assertTrue("Sync while offline should fail gracefully", failResult.isFailure)
-        assertEquals(1, shipmentDao.getPendingShipments().size)
+        // The sender can't confirm at all.
+        val senderTries = sender.remote.confirmHandover(
+            HandoverConfirmation(shipmentId, 1, sender.deviceId, head, verdict = HandoverVerdict.PASS)
+        )
+        assertEquals(RemoteRejection.NOT_ALLOWED, (senderTries.exceptionOrNull() as RemoteRejection).code)
 
-        // Online retry succeeds
-        offlineMonitor.setOnline(true)
-        val retryResult = syncService.syncPendingData()
-        assertTrue("Retry when online should succeed against real Supabase", retryResult.isSuccess)
-        assertEquals(0, shipmentDao.getPendingShipments().size)
+        // Custody moves only once both people have confirmed the same history.
+        val released = courier.remote.confirmHandover(
+            HandoverConfirmation(shipmentId, 1, courier.deviceId, head, toUserId = receiver.userId)
+        ).getOrThrow()
+        assertEquals(HandoverState.WAITING, released.state)
+        val accepted = receiver.remote.confirmHandover(
+            HandoverConfirmation(shipmentId, 1, receiver.deviceId, head, verdict = HandoverVerdict.PASS)
+        ).getOrThrow()
+        assertEquals(HandoverState.TRANSFERRED, accepted.state)
+        assertEquals(ShipmentStatus.ACCEPTED, sender.remote.getShipment(shipmentId).getOrThrow()?.status)
+        assertEquals(receiver.userId, sender.remote.getCustody(shipmentId).getOrThrow()?.custodianId)
 
-        // Confirm real Supabase has it
-        val remoteList = realDataSource.getShipments().getOrThrow()
-        assertTrue(remoteList.any { it.id == testFailShipmentId })
-    }
-}
-
-class LiveTestNetworkMonitor(isInitiallyOnline: Boolean = true) : NetworkMonitor {
-    private var online: Boolean = isInitiallyOnline
-    private val _flow = MutableSharedFlow<Boolean>(replay = 1)
-
-    init {
-        _flow.tryEmit(isInitiallyOnline)
+        // The old custodian can no longer add readings.
+        val afterwards = courier.remote.appendReadings(shipmentId, listOf(next), head, courier.deviceId, "s")
+        assertEquals(RemoteRejection.NOT_ALLOWED, (afterwards.exceptionOrNull() as RemoteRejection).code)
     }
 
-    suspend fun setOnline(online: Boolean) {
-        this.online = online
-        _flow.emit(online)
+    // 5.3, multi-leg custody (finding 14) through the real server: courier A, then courier B, then the receiver. Each
+    // transfer moves custody one leg; the shipment stays on the move until a receiver takes it; each courier can add
+    // readings only while they hold it, and the receiver's download checks out across both couriers' uploads.
+    @Test
+    fun aShipmentGoesThroughTwoCouriersBeforeTheReceiver() = runBlocking {
+        val sender = Person("sender", MemberRole.SENDER)
+        val courierA = Person("couriera", MemberRole.COURIER)
+        val courierB = Person("courierb", MemberRole.COURIER)
+        val receiver = Person("receiver", MemberRole.RECEIVER)
+        listOf(sender, courierA, courierB, receiver).forEach { it.join() }
+        val shipmentId = "SHIP-$run"
+
+        val created = sender.remote.createShipment(
+            shipmentId, ProductProfiles.DEFAULT.id, "LOG-$run", "Depot", "Clinic"
+        ).getOrThrow()
+        sender.remote.addMember(shipmentId, courierA.email, MemberRole.COURIER).getOrThrow()
+        sender.remote.addMember(shipmentId, courierB.email, MemberRole.COURIER).getOrThrow()
+        sender.remote.addMember(shipmentId, receiver.email, MemberRole.RECEIVER).getOrThrow()
+        sender.remote.dispatchShipment(shipmentId).getOrThrow()
+        courierA.remote.startCustody(shipmentId, courierA.deviceId).getOrThrow()
+
+        // Courier A records the first five readings and hands over to courier B.
+        val trip = chain(created.genesisHash, shipmentId, 8)
+        val firstLeg = ReadingUploader(courierA.remote, courierA.signer, { courierA.deviceId })
+            .upload(shipmentId, trip.take(5)).getOrThrow()
+        val atFive = firstLeg.head.headHash
+        assertEquals(HandoverState.WAITING, courierA.remote.confirmHandover(
+            HandoverConfirmation(shipmentId, 1, courierA.deviceId, atFive, toUserId = courierB.userId)
+        ).getOrThrow().state)
+        val toCourierB = courierB.remote.confirmHandover(
+            HandoverConfirmation(shipmentId, 1, courierB.deviceId, atFive, verdict = HandoverVerdict.PASS)
+        ).getOrThrow()
+        assertEquals(HandoverState.TRANSFERRED, toCourierB.state)
+        assertEquals(ShipmentStatus.IN_TRANSIT, toCourierB.status)
+        val second = sender.remote.getCustody(shipmentId).getOrThrow()!!
+        assertEquals(courierB.userId, second.custodianId)
+        assertEquals(2, second.leg)
+
+        // Courier A can no longer add readings; courier B carries the same chain on.
+        val late = courierA.remote.appendReadings(shipmentId, listOf(trip[5]), atFive, courierA.deviceId, "s")
+        assertEquals(RemoteRejection.NOT_ALLOWED, (late.exceptionOrNull() as RemoteRejection).code)
+        val secondLeg = ReadingUploader(courierB.remote, courierB.signer, { courierB.deviceId })
+            .upload(shipmentId, trip.drop(5)).getOrThrow()
+        assertEquals(8L, secondLeg.head.count)
+
+        // Courier B hands over to the receiver, who accepts it.
+        val atEight = secondLeg.head.headHash
+        assertEquals(HandoverState.WAITING, courierB.remote.confirmHandover(
+            HandoverConfirmation(shipmentId, 2, courierB.deviceId, atEight, toUserId = receiver.userId)
+        ).getOrThrow().state)
+        val accepted = receiver.remote.confirmHandover(
+            HandoverConfirmation(shipmentId, 2, receiver.deviceId, atEight, verdict = HandoverVerdict.PASS)
+        ).getOrThrow()
+        assertEquals(HandoverState.TRANSFERRED, accepted.state)
+        assertEquals(ShipmentStatus.ACCEPTED, sender.remote.getShipment(shipmentId).getOrThrow()?.status)
+        val third = sender.remote.getCustody(shipmentId).getOrThrow()!!
+        assertEquals(receiver.userId, third.custodianId)
+        assertEquals(3, third.leg)
+
+        // The receiver's download is one chain across both couriers' uploads, every batch signed and in place.
+        val receiverPhone = InMemoryTelemetryRepository()
+        val history = ShipmentHistorySyncCoordinator(receiverPhone, receiver.remote)
+        history.hydrateHistory(shipmentId).getOrThrow()
+        val events = receiverPhone.getTemperatures(shipmentId).first()
+        assertEquals(8, events.size)
+        val integrity = ShipmentIntegrityEvaluator.evaluate(events, true, created.genesisHash, history.getServerHead(shipmentId).value)
+        assertEquals(IntegrityVerificationState.VERIFIED, integrity.state)
+        val batches = receiver.remote.getBatches(shipmentId).getOrThrow()
+        assertEquals(setOf(courierA.deviceId, courierB.deviceId), batches.map { it.deviceId }.toSet())
+        assertTrue(UploadAudit.check(shipmentId, batches, events).isEmpty())
     }
 
-    override fun isOnline(): Boolean = online
-    override fun observeNetworkState(): Flow<Boolean> = _flow
+    @Test
+    fun someoneNotSignedInSeesNothing() = runBlocking {
+        val anonymous = client()
+
+        val rows = runCatching {
+            anonymous.postgrest.from("readings").select().decodeList<JsonObject>()
+        }
+
+        assertTrue("anonymous read returned ${rows.getOrNull()?.size} rows", rows.isFailure || rows.getOrThrow().isEmpty())
+    }
+
+    @Test
+    fun aStrangerSeesNoneOfAnotherShipment() = runBlocking {
+        val sender = Person("owner", MemberRole.SENDER)
+        val stranger = Person("stranger", MemberRole.COURIER)
+        sender.join()
+        stranger.join()
+        val shipmentId = "SHIP-S-$run"
+        sender.remote.createShipment(shipmentId, ProductProfiles.DEFAULT.id, "LOG-S-$run", "A", "B").getOrThrow()
+
+        assertEquals(null, stranger.remote.getShipment(shipmentId).getOrThrow())
+        assertEquals(null, stranger.remote.getChainHead(shipmentId).getOrThrow())
+    }
 }

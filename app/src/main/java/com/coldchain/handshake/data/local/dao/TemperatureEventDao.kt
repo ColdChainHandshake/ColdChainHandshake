@@ -14,13 +14,13 @@ interface TemperatureEventDao {
     /**
      * Observable stream of all temperature events for a shipment, sorted chronologically.
      */
-    @Query("SELECT * FROM temperature_events WHERE shipmentId = :shipmentId ORDER BY timestamp ASC, id ASC")
+    @Query("SELECT * FROM temperature_events WHERE shipmentId = :shipmentId ORDER BY seq ASC, timestamp ASC, id ASC")
     fun getTemperatures(shipmentId: String): Flow<List<TemperatureEventEntity>>
 
     /**
      * Direct snapshot read for verification logic.
      */
-    @Query("SELECT * FROM temperature_events WHERE shipmentId = :shipmentId ORDER BY timestamp ASC, id ASC")
+    @Query("SELECT * FROM temperature_events WHERE shipmentId = :shipmentId ORDER BY seq ASC, timestamp ASC, id ASC")
     suspend fun getTemperaturesDirect(shipmentId: String): List<TemperatureEventEntity>
 
     /**
@@ -40,7 +40,7 @@ interface TemperatureEventDao {
     /**
      * Retrieve all pending or failed events that need cloud synchronization.
      */
-    @Query("SELECT * FROM temperature_events WHERE syncStatus != 'SYNCED' ORDER BY timestamp ASC")
+    @Query("SELECT * FROM temperature_events WHERE syncStatus IN ('PENDING', 'FAILED') ORDER BY timestamp ASC")
     suspend fun getPendingEvents(): List<TemperatureEventEntity>
 
     /**
@@ -54,11 +54,4 @@ interface TemperatureEventDao {
      */
     @Query("UPDATE temperature_events SET syncStatus = :syncStatus WHERE id IN (:ids)")
     suspend fun updateSyncStatuses(ids: List<String>, syncStatus: SyncStatus)
-
-    /**
-     * DEMO/CHAOS ONLY: Mutates a protected telemetry field without recomputing hashes
-     * to simulate malicious in-transit tampering or data corruption for integrity verification testing.
-     */
-    @Query("UPDATE temperature_events SET temperature = :corruptedTemperature WHERE id = :id")
-    suspend fun corruptEventTemperatureForDemo(id: String, corruptedTemperature: Double)
 }

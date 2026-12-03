@@ -2,8 +2,10 @@ package com.coldchain.handshake.data.remote
 
 import com.coldchain.handshake.BuildConfig
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.serializer.KotlinXSerializer
 import kotlinx.serialization.json.Json
 
@@ -62,13 +64,19 @@ object SupabaseClientProvider {
             supabaseUrl = url,
             supabaseKey = key
         ) {
-            install(Postgrest) {
-                serializer = KotlinXSerializer(Json {
-                    ignoreUnknownKeys = true
-                    encodeDefaults = true
-                    explicitNulls = false
-                })
+            defaultSerializer = KotlinXSerializer(Json {
+                ignoreUnknownKeys = true
+                encodeDefaults = true
+                explicitNulls = false
+            })
+            install(Postgrest)
+            install(Auth) {
+                // The default drops the session from memory whenever the app leaves the foreground, which stopped every
+                // upload while the courier's screen was off (S24, 26 Nov). SupabaseAccountRepository loads the stored
+                // session once per process instead and keeps it refreshed.
+                enableLifecycleCallbacks = false
             }
+            install(Realtime)
         }
     }
 

@@ -63,7 +63,7 @@ class RepositoryTest {
             origin = "Munich Distribution Hub",
             destination = "Clinic Station 4",
             workerId = "WRK-007",
-            status = ShipmentStatus.DISPATCHED
+            status = ShipmentStatus.CREATED
         )
 
         val saveResult = shipmentRepository.saveShipment(shipment)
@@ -77,7 +77,7 @@ class RepositoryTest {
         assertEquals(shipment.origin, retrieved?.origin)
         assertEquals(shipment.destination, retrieved?.destination)
         assertEquals(shipment.workerId, retrieved?.workerId)
-        assertEquals(ShipmentStatus.DISPATCHED, retrieved?.status)
+        assertEquals(ShipmentStatus.CREATED, retrieved?.status)
     }
 
     @Test
@@ -102,7 +102,7 @@ class RepositoryTest {
         )
 
         shipmentRepository.saveShipment(shipment1)
-        shipmentRepository.saveShipment(shipment2)
+        shipmentRepository.adoptRemoteShipment(shipment2)
 
         val list = shipmentRepository.getAllShipments().first()
         assertEquals(2, list.size)
@@ -293,13 +293,15 @@ class FakeShipmentDao : ShipmentDao {
         return flow
     }
 
+    override suspend fun getAllShipmentsDirect(): List<ShipmentEntity> = shipments.values.toList()
+
     override suspend fun upsertShipment(shipment: ShipmentEntity) {
         shipments[shipment.id] = shipment
         flow.value = shipments.values.toList()
     }
 
     override suspend fun getPendingShipments(): List<ShipmentEntity> {
-        return shipments.values.filter { it.syncStatus != SyncStatus.SYNCED }
+        return shipments.values.filter { it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.FAILED }
     }
 
     override suspend fun updateSyncStatus(id: String, syncStatus: SyncStatus, timestamp: Long) {
@@ -341,7 +343,7 @@ class FakeTemperatureEventDao : TemperatureEventDao {
     }
 
     override suspend fun getPendingEvents(): List<TemperatureEventEntity> {
-        return events.filter { it.syncStatus != SyncStatus.SYNCED }.sortedBy { it.timestamp }
+        return events.filter { it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.FAILED }.sortedBy { it.timestamp }
     }
 
     override suspend fun updateSyncStatus(id: String, syncStatus: SyncStatus) {
@@ -361,13 +363,6 @@ class FakeTemperatureEventDao : TemperatureEventDao {
         flow.value = ArrayList(events)
     }
 
-    override suspend fun corruptEventTemperatureForDemo(id: String, corruptedTemperature: Double) {
-        val index = events.indexOfFirst { it.id == id }
-        if (index >= 0) {
-            events[index] = events[index].copy(temperature = corruptedTemperature)
-            flow.value = ArrayList(events)
-        }
-    }
 }
 
 class FakeAlertDao : AlertDao {
@@ -395,8 +390,29 @@ class FakeAlertDao : AlertDao {
         flow.value = alerts.values.toList()
     }
 
+    override suspend fun insertAlertIfAbsent(alert: AlertEntity): Long {
+        if (alert.id in alerts) return -1L
+        upsertAlert(alert)
+        return alerts.size.toLong()
+    }
+
+    override suspend fun getOpenAlerts(): List<AlertEntity> {
+        return alerts.values.filter { !it.acknowledged }.sortedBy { it.timestamp }
+    }
+
+    override suspend fun escalateIfUnacknowledged(
+        id: String,
+        level: EscalationLevel,
+        pendingStatus: SyncStatus,
+        timestamp: Long
+    ): Int {
+        val alert = alerts[id]?.takeIf { !it.acknowledged } ?: return 0
+        upsertAlert(alert.copy(escalationLevel = level, syncStatus = pendingStatus, lastModifiedTimestamp = timestamp))
+        return 1
+    }
+
     override suspend fun getPendingAlerts(): List<AlertEntity> {
-        return alerts.values.filter { it.syncStatus != SyncStatus.SYNCED }
+        return alerts.values.filter { it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.FAILED }
     }
 
     override suspend fun updateSyncStatus(id: String, syncStatus: SyncStatus, timestamp: Long) {
@@ -426,13 +442,15 @@ class FakeHandoverDao : HandoverDao {
         return handovers[shipmentId]
     }
 
-    override suspend fun upsertHandover(handover: HandoverEntity) {
+    override suspend fun insertHandover(handover: HandoverEntity) {
         handovers[handover.shipmentId] = handover
         flow.value = handovers.values.toList()
     }
 
+    override suspend fun replaceHandover(handover: HandoverEntity) = insertHandover(handover)
+
     override suspend fun getPendingHandovers(): List<HandoverEntity> {
-        return handovers.values.filter { it.syncStatus != SyncStatus.SYNCED }
+        return handovers.values.filter { it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.FAILED }
     }
 
     override suspend fun updateSyncStatus(id: String, syncStatus: SyncStatus, timestamp: Long) {
