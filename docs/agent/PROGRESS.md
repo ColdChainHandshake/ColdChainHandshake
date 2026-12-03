@@ -1,5 +1,31 @@
 # Progress
 
+**NEXT ACTION (3 Dec, ~07:20, session paused by the owner).** Done this session: step A (devices), step B (`c93cab7`,
+pushed; targeted run `:core-domain:test` plus 15 app classes, tests 416 failures 0). gate-0 to gate-5 are tagged
+locally, and gate-4 is on `e179af3`; none of the tags are pushed. Device state: the emulator is off. Its debug install
+is **signed out**, in local mode (`SHIP-CF3A4A` paused); its release install is Courier Two. The S24's debug install is
+Gate3 Courier and its release install is Gate3 Receiver. Nothing is recording.
+`SHIP-010819` is QUARANTINED and `SHIP-4FCC45` is ACCEPTED. Remaining, in order (finish prompt of 3 Dec):
+1. Step C:
+   - 6.3 `docs/FIELD_TEST.md` (multi-leg, S8, the logger catching the chaos rewrite in local mode, release vs debug,
+     "Start Journey" in local mode);
+   - 6.4 THREAT_MODEL consistency (add S9, S10 rows if missing);
+   - 6.5 README rewrite (plain; limits; Windows setup; Mermaid diagram; every suite; links);
+   - a note at the top of `docs/ARCHITECTURE.md`, `COMPONENTS.md`, `SHARED_CONTRACT.md` and `DEMO_FLOW.md` saying
+     they describe the original MVP (record in DECISIONS);
+   - 6.6 the security plugin once (`py -m pip install --upgrade certifi pip-system-certs` allowed), otherwise a bounded
+     agent reviewing gate-4..HEAD writing `docs/agent/security_review_phase6.md`, plus a branch review;
+   - 6.7 `docs/agent/FINAL_REPORT.md`;
+   - tick MASTER section 6 and the stale checklists here;
+   - HANDOFF: item 0 with the device state above; the owner actions; the S24 stopping on 29 Nov as an open question.
+2. Step D:
+   - the full proof in five foreground pieces (core-domain; testDebugUnitTest; testReleaseUnitTest; lintDebug;
+     assembleRelease assembleDebug with CCH_RELEASE_KEYS);
+   - CI;
+   - a fresh bounded agent writes `docs/agent/gate6_review.md`; tag gate-6;
+   - push the branch, push the tags gate-0 to gate-6, open a draft PR;
+   - a bundle on D:.
+
 **Phase 6 step 4, devices (3 Dec, 05:50 to 06:45 local): `done`.** Builds of `a14ecc1` (debug and signed release) on
 the S24 and the emulator (`-gpu swiftshader_indirect -no-snapshot`), installed in place on 28 Nov so every sign-in
 stayed. Server checked through MCP, counts only; no coordinates or emails kept.
