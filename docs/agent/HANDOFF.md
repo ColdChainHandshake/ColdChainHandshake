@@ -36,9 +36,9 @@ None open.
 
 ### 1. Review and merge the pull request
 
-Not open yet (3 Dec, evening). Once Gate 6 is tagged, Claude pushes the gate tags `gate-0` to `gate-6` and opens a
-draft PR from `rebuild/trust-core` into `main`; this item will then carry its link. Read it, mark it ready, and merge it
-yourself; Claude never merges.
+Open as a draft since 3 Dec, evening: https://github.com/ColdChainHandshake/ColdChainHandshake/pull/1 (from
+`rebuild/trust-core` into `main`). The gate tags `gate-0` to `gate-6` are pushed (`gate-6` on `83ed1bb`, CI run
+47143382324 green). Read it, mark it ready, and merge it yourself; Claude never merges.
 
 ### 2. Back up `D:\cch-keys`
 

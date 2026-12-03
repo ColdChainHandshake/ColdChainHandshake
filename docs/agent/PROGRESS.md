@@ -6,8 +6,11 @@
 - final verdict 2 says **MET**, with every G6 item closed.
 
 The commit's main code is the full proof's at `5887de5` (151 / 647 / 567, lint 0 errors, release signed); `83ed1bb`
-only adds a wait to `AppSmokeTest`. CI run 47143382324 at `83ed1bb`: success. Next: push the branch and the tags
-`gate-0` to `gate-6`, open the draft PR, put its link in HANDOFF, and make a final bundle on D:.
+only adds a wait to `AppSmokeTest`. CI run 47143382324 at `83ed1bb`: success.
+
+Done: the branch and the tags `gate-0` to `gate-6` are pushed; the draft PR is open,
+https://github.com/ColdChainHandshake/ColdChainHandshake/pull/1, and its link is in HANDOFF item 1. A final bundle is
+on D:. **Next action: none for Claude.** The rebuild is finished; the owner's steps are in HANDOFF.
 
 **Gate 6's final full proof at `5887de5` (3 Dec, evening)**, after re-check 2. G6-21: the simulated-readings test now
 fails the upload-record fetch and kills the mutant that waits for it. Five foreground pieces, nothing else running:
