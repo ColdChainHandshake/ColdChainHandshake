@@ -1,5 +1,17 @@
 # Progress
 
+**Gate 6 review fixes (3 Dec, evening).** G6-1 `6492bc7`, `b3075d5` (the silence-note test kills its mutant); G6-2 to
+G6-5 and the other wording `2d39ef0`; docs G6-6 to G6-10, G6-13 to G6-15 `6324243`.
+
+**G6-11, a clean clone of HEAD on Windows** (`D:\cch-tools\clean-clone-20261203`, a new folder). It had
+`local.properties` with `sdk.dir` only, and an environment holding only `JAVA_HOME` and `ANDROID_HOME` (plus PATH, the
+Windows folders and `GRADLE_USER_HOME`, the dependency cache):
+- `./gradlew assembleDebug testDebugUnitTest --no-daemon` at `6324243`: `app-debug.apk` built; 645 tests, **1 failure**:
+  `DispatchScreenTest.startingTheJourneyStartsWatchingForASilentLogger`, `UncaughtExceptionsBeforeTest`,
+  "Database is closed" from a simulator tick on `Dispatchers.Default`. It was a reading left in flight by an earlier
+  test, not this one. Fixed in `673075a`: `RecordingServiceTest` waits it out (`simulator.betweenReadings {}`).
+- The same command at `673075a`: `BUILD SUCCESSFUL in 2m 22s`, tests 645, failures 0.
+
 **NEXT ACTION (3 Dec, evening, usage limit).** Gate 6's review (`gate6_review.md`, committed with this) says NOT MET,
 on G6-1 only; there are 14 smaller findings. CI is green at `ebe955e` (run 47076679322). In progress: G6-1. The test
 `TransitScreenTest.aWatcherIsToldTheReadingsAreSimulatedOnTheCouriersPhone` failed first. The fix moves
