@@ -417,7 +417,7 @@ fun TransitScreen(
                             Text(
                                 text = "Status: ${currentShipment.status.name}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (currentShipment.status == ShipmentStatus.IN_TRANSIT) StatusGreen else StatusAmber,
+                                color = StatusTone.of(currentShipment.status).color(),
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -680,15 +680,16 @@ fun TransitScreen(
                         )
                     }
 
+                    val statusColor = StatusTone.of(shipment.status).color()
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(StatusGreen.copy(alpha = 0.2f))
+                            .background(statusColor.copy(alpha = 0.2f))
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
                             text = shipment.status.name,
-                            color = StatusGreen,
+                            color = statusColor,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold
                         )

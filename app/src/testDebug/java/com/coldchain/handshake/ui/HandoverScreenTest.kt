@@ -657,6 +657,24 @@ class HandoverScreenTest {
         compose.setContent { if (showing) HandoverScreen(viewModel = viewModel) }
     }
 
+    // Found on the emulator (3 Dec): a local trip recorded without "Start Journey" has no start, so it is held; the screen
+    // said "the readings have a gap", which was false. It says what is actually missing.
+    @Test
+    fun aTripWithNoRecordedStartIsHeldAndSaysWhy() {
+        val noStart = localShipment.copy(journeyStartedAt = null)
+        runBlocking {
+            shipments.adoptRemoteShipment(noStart).getOrThrow()
+            telemetry.saveTemperatures(readings()).getOrThrow()
+        }
+        simulator.attachShipmentForMonitoring(noStart)
+        val viewModel = screenViewModel()
+        compose.setContent { if (showing) HandoverScreen(viewModel = viewModel) }
+
+        await("FINAL VERDICT: UNKNOWN")
+        await("The trip's start isn't recorded, so the shipment is held")
+        assertTrue(compose.onAllNodes(hasText("The readings have a gap, so the shipment is held")).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test
     fun anHonestLocalTripShowsTheLoggerCheckPassed() {
         recordLocallyAndShow()

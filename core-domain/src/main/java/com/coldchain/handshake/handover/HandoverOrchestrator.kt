@@ -200,7 +200,8 @@ class HandoverOrchestrator(
             vvmStage = vvmStage,
             shakeTest = shakeTest,
             historyAvailable = integrity.state != IntegrityVerificationState.PENDING_SYNC,
-            loggerCheck = loggerCheck
+            loggerCheck = loggerCheck,
+            tripStartKnown = shipment.journeyStartedAt != null
         )
 
         return HandoverVerdictEngine.decide(evaluation, declaredVerdict, reason).map { decision ->

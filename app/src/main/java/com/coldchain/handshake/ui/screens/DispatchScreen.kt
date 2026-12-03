@@ -154,7 +154,7 @@ fun DispatchScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Configure, pair logger & seal consignment manifest",
+                    text = "Set up a shipment, name who carries and receives it, dispatch it",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -324,7 +324,7 @@ fun DispatchScreen(
                         OutlinedTextField(
                             value = loggerId,
                             onValueChange = { loggerId = it },
-                            label = { Text("Logger ID (Paired)") },
+                            label = { Text("Logger ID (as printed on it)") },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -452,12 +452,13 @@ fun DispatchScreen(
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Paired Logger", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            // An ID the sender typed: nothing is connected (readings are simulated, no hardware logger).
+                            Text("Logger ID", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = Icons.Default.Sensors,
                                     contentDescription = "Logger",
-                                    tint = StatusGreen,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))

@@ -23,7 +23,9 @@ def main():
                 if key in node:
                     walk(node[key], out)
 
-    for window in json.loads(raw):
+    # Only the first JSON value: newer `android layout` builds print more after it.
+    windows, _ = json.JSONDecoder().raw_decode(raw)
+    for window in windows:
         if window.get('type') == 'SYSTEM' and not window.get('active'):
             continue  # the status bar
         print('==', window.get('window-title'), window.get('type'))

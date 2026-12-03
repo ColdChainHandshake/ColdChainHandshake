@@ -462,6 +462,24 @@ class TransitViewModelTest {
         visible.cancel()
     }
 
+    // Found on the S24 (28 Nov): before anyone held custody, a courier watching saw "Waiting for live GPS updates",
+    // because the member list was read only once custody existed.
+    @Test
+    fun aCourierWatchingBeforeCustodyIsAlsoToldTheLocationIsNotTheirsToSee() = runTest {
+        dispatched("SHIP-1")
+        // dispatched() seeds the courier under the sender's ID; here the courier is a member in their own right.
+        server.members.getValue("SHIP-1") += com.coldchain.handshake.repository.ShipmentMember("courier", MemberRole.COURIER, "Cody")
+        signInAs("courier", MemberRole.COURIER)
+        val vm = viewModel()
+        vm.onCodeScanned("SHIP-1").join()
+        val visible = backgroundScope.launch { vm.runWhileVisible() }
+
+        advanceTimeBy(500)
+
+        assertTrue(vm.state.value.locationHidden)
+        visible.cancel()
+    }
+
     // The ViewModel outlives a tab switch, so one shipment's courier location must not show for the next.
     @Test
     fun openingAnotherShipmentClearsTheLastOnesLocationAndCustody() = runTest {

@@ -55,6 +55,23 @@ class UploadAuditTest {
         assertEquals(listOf(UploadIssueType.NOT_COVERED), types(batch(1, 4)))
     }
 
+    // Found on the emulator (3 Dec): a courier's own newest reading, made a moment before its batch was sent, showed as
+    // "upload checks failed: NOT_COVERED" on their Handover. A reading this phone hasn't sent yet isn't an upload.
+    @Test
+    fun aReadingThisPhoneHasNotSentYetIsNotAnUploadProblem() {
+        val notSentYet = events.mapIndexed { i, e -> if (i >= 4) e.copy(syncStatus = SyncStatus.PENDING) else e }
+
+        assertTrue(UploadAudit.check("SHIP-1", listOf(batch(1, 4)), notSentYet).isEmpty())
+    }
+
+    @Test
+    fun aReadingSentButCoveredByNoBatchIsStillFound() {
+        assertEquals(
+            listOf(UploadIssue(5, 6, UploadIssueType.NOT_COVERED)),
+            UploadAudit.check("SHIP-1", listOf(batch(1, 4)), events)
+        )
+    }
+
     @Test
     fun anUnsignedBatchIsFound() {
         assertEquals(listOf(UploadIssueType.UNSIGNED), types(batch(1, 6, signature = null)))

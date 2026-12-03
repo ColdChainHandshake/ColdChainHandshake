@@ -272,8 +272,8 @@ class TransitViewModel @Inject constructor(
             if (custody != null) lastCustody = custody
             val changed = firstRound || newReadings > 0 || custodyMoved
             if (changed) {
-                // Members are read only when custody moved, or on the first round.
-                val members = if (custody == null || !(custodyMoved || firstRound)) null
+                // Members are read only when custody moved, or on the first round, held by anyone or not yet.
+                val members = if (!(custodyMoved || firstRound)) null
                 else remote.getMembers(shipmentId).getOrNull()
                 // Only the sender reads a courier's location as they go (S8); anyone else is told, not kept waiting.
                 members?.firstOrNull { it.userId == me }?.role?.let { mine ->

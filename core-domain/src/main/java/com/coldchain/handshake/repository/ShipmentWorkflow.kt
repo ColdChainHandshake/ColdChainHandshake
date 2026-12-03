@@ -42,10 +42,20 @@ class ShipmentWorkflow(
     suspend fun addPeople(shipmentId: String, courierEmails: String, receiverEmail: String): Result<Unit> {
         val couriers = courierEmails.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
             .ifEmpty { listOf(courierEmails.trim()) }
-        for (courier in couriers) {
-            remote.addMember(shipmentId, courier, MemberRole.COURIER).getOrElse { return Result.failure(it) }
+        // Every address is tried, so one mistyped courier doesn't keep the others or the receiver off the shipment, and
+        // the ones that failed are named (found on the emulator, 3 Dec). The addresses are the sender's own typing.
+        val wanted = couriers.map { it to MemberRole.COURIER } + (receiverEmail.trim() to MemberRole.RECEIVER)
+        val failed = wanted.mapNotNull { (email, role) ->
+            remote.addMember(shipmentId, email, role).exceptionOrNull()?.let { email to it }
         }
-        return remote.addMember(shipmentId, receiverEmail.trim(), MemberRole.RECEIVER)
+        if (failed.isEmpty()) return Result.success(Unit)
+        failed.firstOrNull { it.second is kotlinx.coroutines.CancellationException }?.let { throw it.second }
+        return Result.failure(
+            IllegalStateException(
+                "Not added: " + failed.joinToString("; ") { (email, e) -> "$email (${e.message ?: "refused"})" },
+                failed.first().second
+            )
+        )
     }
 
     suspend fun dispatch(shipmentId: String): Result<Shipment> {

@@ -13,6 +13,7 @@ import com.coldchain.handshake.safety.TemperatureVerdict
 enum class HandoverFailureReason(val description: String) {
     TEMPERATURE_FAILED("Temperature went out of range"),
     TEMPERATURE_UNKNOWN("The readings have a gap, so the temperature during that time is unknown"),
+    TRIP_START_UNKNOWN("The trip's start isn't recorded, so the readings can't be judged against it"),
     HISTORY_UNAVAILABLE("The readings could not be fetched, so the record can't be checked"),
     INTEGRITY_FAILED("The reading history failed verification"),
     WORKER_SIGNATURE_MISSING("The courier has not confirmed"),
@@ -62,6 +63,7 @@ object HandoverVerdictEngine {
 
     private val UNKNOWN_REASONS = setOf(
         HandoverFailureReason.TEMPERATURE_UNKNOWN,
+        HandoverFailureReason.TRIP_START_UNKNOWN,
         HandoverFailureReason.HISTORY_UNAVAILABLE,
         HandoverFailureReason.LOGGER_CHECK_UNKNOWN
     )
@@ -78,7 +80,8 @@ object HandoverVerdictEngine {
         vvmStage: VvmStage = VvmStage.NOT_RECORDED,
         shakeTest: ShakeTestResult = ShakeTestResult.NOT_DONE,
         historyAvailable: Boolean = true,
-        loggerCheck: LoggerCheckOutcome = LoggerCheckOutcome.NOT_CHECKED
+        loggerCheck: LoggerCheckOutcome = LoggerCheckOutcome.NOT_CHECKED,
+        tripStartKnown: Boolean = true
     ): HandoverEvaluation {
         val failureReasons = mutableListOf<HandoverFailureReason>()
 
@@ -86,7 +89,10 @@ object HandoverVerdictEngine {
             failureReasons.add(HandoverFailureReason.TEMPERATURE_FAILED)
         }
         if (temperature == TemperatureVerdict.UNKNOWN) {
-            failureReasons.add(HandoverFailureReason.TEMPERATURE_UNKNOWN)
+            // With no start the window can't be judged, which is not the same as a gap in the readings.
+            failureReasons.add(
+                if (tripStartKnown) HandoverFailureReason.TEMPERATURE_UNKNOWN else HandoverFailureReason.TRIP_START_UNKNOWN
+            )
         }
         if (!historyAvailable) {
             failureReasons.add(HandoverFailureReason.HISTORY_UNAVAILABLE)

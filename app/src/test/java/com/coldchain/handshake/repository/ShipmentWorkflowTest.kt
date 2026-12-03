@@ -64,6 +64,21 @@ class ShipmentWorkflowTest {
         assertEquals(ShipmentStatus.CREATED, stored()?.status)
     }
 
+    // Found on the emulator (3 Dec): a mistyped second courier stopped the list there, so the receiver was never tried
+    // and the message didn't say which address was wrong. Every address is tried, and the failed ones are named.
+    @Test
+    fun aMistypedAddressDoesNotStopTheOthersAndIsNamed() = runBlocking {
+        workflow.create(draft).getOrThrow()
+
+        val failure = workflow.addPeople("SHIP-9", "courier@example.com, courier-b@example.c", "receiver@example.com")
+            .exceptionOrNull()
+
+        val people = server.members.getValue("SHIP-9").filter { it.role != MemberRole.SENDER }
+        assertEquals(listOf("courier@example.com", "receiver@example.com"), people.map { it.userId })
+        assertTrue(failure?.message.orEmpty(), failure?.message.orEmpty().contains("courier-b@example.c"))
+        assertTrue(failure?.message.orEmpty(), !failure?.message.orEmpty().contains("receiver@example.com"))
+    }
+
     @Test
     fun aShipmentCannotLeaveWithoutACourierAndAReceiver() = runBlocking {
         workflow.create(draft).getOrThrow()

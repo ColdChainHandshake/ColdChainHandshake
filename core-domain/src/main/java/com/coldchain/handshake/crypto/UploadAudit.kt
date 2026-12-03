@@ -1,5 +1,6 @@
 package com.coldchain.handshake.crypto
 
+import com.coldchain.handshake.models.SyncStatus
 import com.coldchain.handshake.models.TemperatureEvent
 import com.coldchain.handshake.repository.UploadedBatch
 
@@ -52,7 +53,8 @@ object UploadAudit {
             }
         }
 
-        val lastHeld = events.maxOfOrNull { it.seq } ?: 0L
+        // Only readings the server has: one this phone made and hasn't sent yet isn't an upload (found on the emulator).
+        val lastHeld = events.filter { it.syncStatus == SyncStatus.SYNCED }.maxOfOrNull { it.seq } ?: 0L
         if (expectedFirst <= lastHeld) {
             issues += UploadIssue(expectedFirst, lastHeld, UploadIssueType.NOT_COVERED)
         }

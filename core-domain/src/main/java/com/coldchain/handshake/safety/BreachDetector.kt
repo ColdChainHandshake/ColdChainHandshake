@@ -209,10 +209,18 @@ object BreachDetector {
     /**
      * Formats milliseconds into a readable mm:ss string.
      */
+    /**
+     * Minutes and seconds under an hour, as the screens have always shown an excursion; hours and minutes, then days and
+     * hours, beyond it, so a gap of days doesn't read "6096:22" (found on the emulator, 3 Dec).
+     */
     fun formatDuration(durationMs: Long): String {
         val totalSeconds = durationMs / 1000
-        val minutes = totalSeconds / 60
-        val seconds = totalSeconds % 60
-        return "%02d:%02d".format(minutes, seconds)
+        val totalMinutes = totalSeconds / 60
+        val totalHours = totalMinutes / 60
+        return when {
+            totalHours >= 24 -> "${totalHours / 24} d ${totalHours % 24} h"
+            totalHours >= 1 -> "$totalHours h %02d min".format(totalMinutes % 60)
+            else -> "%02d:%02d".format(totalMinutes, totalSeconds % 60)
+        }
     }
 }

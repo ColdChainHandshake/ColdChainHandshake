@@ -68,6 +68,7 @@ import com.coldchain.handshake.crypto.HashChainService
 import com.coldchain.handshake.crypto.IntegrityVerificationState
 import com.coldchain.handshake.crypto.ShipmentIntegrityEvaluator
 import com.coldchain.handshake.crypto.UploadIssue
+import com.coldchain.handshake.handover.HandoverFailureReason
 import com.coldchain.handshake.handover.HandoverVerdictEngine
 import com.coldchain.handshake.handover.TripWindow
 import com.coldchain.handshake.logger.LoggerCheckOutcome
@@ -429,7 +430,9 @@ fun HandoverScreen(modifier: Modifier = Modifier, viewModel: HandoverViewModel =
                 ) {
                     val (resultColor, resultText) = when (breachEvaluation.verdict) {
                         TemperatureVerdict.PASS -> StatusGreen to "Temperature Result: ✓ IN RANGE"
-                        TemperatureVerdict.UNKNOWN -> StatusAmber to "Temperature Result: UNKNOWN (gap in the readings)"
+                        TemperatureVerdict.UNKNOWN -> StatusAmber to
+                            if (shipment?.journeyStartedAt == null) "Temperature Result: UNKNOWN (the trip's start isn't recorded)"
+                            else "Temperature Result: UNKNOWN (gap in the readings)"
                         TemperatureVerdict.FAIL -> StatusRed to "Temperature Result: ⚠️ BREACH"
                     }
                     Icon(
@@ -787,7 +790,8 @@ fun HandoverScreen(modifier: Modifier = Modifier, viewModel: HandoverViewModel =
             shakeTest = shakeTest,
             historyAvailable = integrityEvaluation.state != IntegrityVerificationState.PENDING_SYNC,
             // The same check the confirmation records (ServerHandover.loggerCheck), so the screen shows what is sent.
-            loggerCheck = ui.loggerCheck?.outcome ?: LoggerCheckOutcome.UNKNOWN
+            loggerCheck = ui.loggerCheck?.outcome ?: LoggerCheckOutcome.UNKNOWN,
+            tripStartKnown = shipment?.journeyStartedAt != null
         )
         val preliminaryVerdict = computedEvaluation.verdict
 
@@ -824,6 +828,9 @@ fun HandoverScreen(modifier: Modifier = Modifier, viewModel: HandoverViewModel =
             isSyncing -> "Waiting for every reading before the record can be checked"
             isLoggerPending -> LOGGER_CHECK_WAITING
             preliminaryVerdict == HandoverVerdict.PASS -> "Eligible for Acceptance"
+            preliminaryVerdict == HandoverVerdict.UNKNOWN &&
+                HandoverFailureReason.TRIP_START_UNKNOWN in computedEvaluation.failureReasons ->
+                "The trip's start isn't recorded, so the shipment is held"
             preliminaryVerdict == HandoverVerdict.UNKNOWN -> "The readings have a gap, so the shipment is held"
             integrityEvaluation.state == IntegrityVerificationState.TAMPER_DETECTED ->
                 "Not eligible: the record doesn't add up"

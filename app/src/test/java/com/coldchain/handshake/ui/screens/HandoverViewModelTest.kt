@@ -523,6 +523,25 @@ class HandoverViewModelTest {
         assertEquals(vm.state.value.error.orEmpty(), HandoverVerdict.FAIL, vm.state.value.result?.handover?.verdict)
     }
 
+    // Found on the emulator (3 Dec): what is recorded for a trip with no start says why, not "a gap".
+    @Test
+    fun aLocalTripWithNoStartIsRecordedAsHeldForThatReason() = runBlocking {
+        val noStart = Shipment("SHIP-L", "QR", "LOG-1", "A", "B", "W-1", ShipmentStatus.ARRIVED, ProductProfiles.DEFAULT.id, null)
+        shipments.adoptRemoteShipment(noStart).getOrThrow()
+        simulator.attachShipment(noStart)
+        (1..3).forEach { fakeNow = now - (4 - it) * minute; simulator.tickOnce() }
+        fakeNow = null
+        val vm = viewModel()
+        visible.launch { vm.runWhileVisible() }
+        vm.awaitState { it.loggerCheck != null }
+
+        vm.record(HandoverVerdict.UNKNOWN, null).join()
+
+        val recorded = vm.state.value.result?.handover
+        assertEquals(vm.state.value.error.orEmpty(), HandoverVerdict.UNKNOWN, recorded?.verdict)
+        assertTrue(recorded?.reason.orEmpty(), recorded?.reason.orEmpty().contains("trip's start isn't recorded"))
+    }
+
     @Test
     fun aLocalShipmentWithNoLoggerHereIsNotChecked() = runBlocking {
         val local = Shipment("SHIP-L", "QR", "LOG-1", "A", "B", "W-1", ShipmentStatus.ARRIVED, ProductProfiles.DEFAULT.id, now - 11 * minute)
