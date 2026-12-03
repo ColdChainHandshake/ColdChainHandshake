@@ -219,3 +219,55 @@ mutants: watcher's card watching = false; watcher's note forced to null (Transit
 reverted; git diff --stat                                        (empty)
 git status --short (end)                                         M docs/agent/gate6_review.md
 ```
+
+## Re-check 2 (3 Dec, evening)
+
+Reviewer: the same bounded subagent, at HEAD `46bce56` (`f50d4c1..HEAD`: `20d14a2` my re-check, `46bce56` the fixes).
+I read the diff, ran `HandoverScreenTest` three times (once clean, then once for each of two mutants), and made one
+network call (`gh run list`). No device, Docker or MCP.
+
+**Verdict: MET WITH RESERVATIONS.** G6-16 to G6-19 are closed. G6-12 is the only open item. Its CI run on `46bce56`
+was still running when I finished. Close G6-12 when that run is green, and before tagging `gate-6`. Nothing else is
+unmet.
+
+| ID | State | Evidence |
+|---|---|---|
+| G6-12 | **OPEN** (pending; reason recorded) | PROGRESS records run 47131475820 green at `f50d4c1`. I didn't check it (one network call allowed). `gh run list --branch rebuild/trust-core --limit 1`: run 47134945658 on `46bce56`, status `in_progress`, 3m16s. `46bce56` changes main code, so the run on `f50d4c1` doesn't cover it |
+| G6-16 | CLOSED | `HandoverScreen.kt:367-373`: an unconditional line in the TRIP SUMMARY card. On the server it reads `HandoverScreenText.SIMULATED_ON_COURIERS_PHONE`; in local mode it reads `SIMULATED_ON_THIS_PHONE` (`HandoverScreenText.kt`). The card is in the same block as the verdict card. Tests: `HandoverScreenTest.theReceiverIsAlwaysToldTheReadingsAreSimulated`, `aLocalTripSaysItsReadingsAreSimulatedOnThisPhone`. Clean run: 31 of 31 pass. Mutant 1 shows the line only when `uploadIssues != null` (the old weakness): killed by `aLocalTripSays…`. `theReceiverIsAlways…` survived it, because the fake always returns the batches (see G6-21). Mutant 2 swaps the two texts: both tests fail. Both mutants reverted; `git diff --stat` empty |
+| G6-17 | CLOSED | `TransitScreen.kt` "NEWEST READING (SIMULATED)"; `DispatchScreen.kt` "Logger label (no hardware logger)", "Open Transit"; `DispatchViewModel.kt` "Logger label $code read from the code"; `QRScannerDialog.kt` "Point the camera at the shipment's label code"; `AppStartup.kt` "Chaos lab: the simulated logger was cut off"; `ChaosScreen.kt` "Change the latest reading"; `FIELD_TEST.md` L4 follows. No old string is left in `app/src`, `tools/` or the docs (a code comment at `TransitScreen.kt:455` aside) |
+| G6-18 | CLOSED | `FINAL_REPORT.md:23`: "should see that it no longer matches (reasoned, not tested this way round)" |
+| G6-19 | CLOSED | `FINAL_REPORT.md:72`: "tagged once the re-check says MET", CI run 47131475820 at `f50d4c1`, then CI on the tagged commit. PROGRESS checklist items 2 and 3 cite `673075a` and 47131475820. The old NEXT ACTION block is marked superseded. `STATUS.md:81` says "unreadable to app users" |
+
+### Overclaiming sweep (app strings, and the docs changed since `f50d4c1`)
+
+The changed strings are listed above. Each is plainer than the one it replaced, and none claims a real logger, sensor
+or temperature. The new Handover line says "no hardware logger was used". That is true in local mode too, where the
+virtual logger lives on the same phone. In `FIELD_TEST.md`, `FINAL_REPORT.md`, `STATUS.md` and `PROGRESS.md` (the
+changed hunks), I found no "tamper-proof", "immutable", "secure", compliance claim or unmarked "proven". Each new
+statement is true at `46bce56`. FINAL_REPORT no longer cites a tag or a CI run that doesn't exist.
+
+### New findings
+
+| ID | Severity | Where | What | Fix |
+|---|---|---|---|---|
+| G6-20 | Info | `TEST_PYRAMID.md:13,23`; `FINAL_REPORT.md:50,52` | Both say 645 debug and 799 distinct "at `db9a4dc`", which is true for that commit. HEAD has 2 more `testDebug` tests (83), so the next full proof should give debug 647, release 567, distinct 801 | Refresh the counts from the full proof at the tagged commit |
+| G6-21 | Info | `HandoverScreenTest.theReceiverIsAlwaysToldTheReadingsAreSimulated` | The name says "always", but the fake server always returns the batches, so the test doesn't exercise G6-16's own case (a failed batch fetch). The code is unconditional and the local-mode test kills the "only with batches" mutant, so the gap is in the test, not the app | Optional: let the fake fail `getBatches` in that test |
+
+### Commands run
+
+```text
+git log --oneline f50d4c1..HEAD; git diff --stat f50d4c1 HEAD     46bce56, 20d14a2; 14 files
+git diff f50d4c1 HEAD -- app docs/…                                diffs read
+git diff --stat 20d14a2 HEAD -- docs/agent/gate6_review.md         (none)
+grep for the old strings in app/src, tools, docs                   only a code comment, TransitScreen.kt:455
+grep -rh "@Test" app/src/testDebug | wc -l                         83
+./gradlew :app:testDebugUnitTest --tests '*HandoverScreenTest' --rerun
+    BUILD SUCCESSFUL in 28s | tests="31" failures="0"
+mutant 1: `if (uploadIssues != null)` before the new line
+    31 tests completed, 1 failed (aLocalTripSaysItsReadingsAreSimulatedOnThisPhone) | BUILD FAILED in 49s
+mutant 2: `if (!onServer)` (texts swapped)
+    31 tests completed, 2 failed (aLocalTripSays…, theReceiverIsAlwaysTold…) | BUILD FAILED in 57s
+reverted; git diff --stat                                          (empty)
+gh run list --branch rebuild/trust-core --limit 1                  in_progress … CI rebuild/trust-core push 47134945658 3m16s
+git status --short (end)                                           M docs/agent/gate6_review.md
+```
