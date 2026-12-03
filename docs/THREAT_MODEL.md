@@ -41,6 +41,7 @@ current list of what has run where.
 | Upload a reading dated in the future | Detected, not prevented: stored with `clock_ahead` and flagged on the handover screen, because a logger's clock can drift | pgTAP; `ClockSkewDetectorTest` (fakes) |
 | Someone without custody uploads, or the old custodian uploads after handing over | Prevented (CC002) | pgTAP; live test (real) |
 | Change a shipment's manifest (logger, product, sender) after creation | Prevented (CC010) | pgTAP |
+| Someone with the database owner's role, or the service-role key, rewrites readings and `chain_heads` (and recomputes every hash) | **Not prevented.** The owner bypasses every rule and no trigger guards readings against the owner. A phone that still holds its own copy sees that its history no longer matches the server's head ("the record doesn't add up"); a phone that never had a copy can't tell. Only a hardware logger keeping its own signed history would catch it on every phone. The service-role key never goes into the app (the build refuses it) | Reasoned from `0002_trust_core.sql` and the phone's comparison of its copy with the server's head (the same comparison `RegressionTest.finding2_*` tests in the other direction); not tested this way round |
 
 ### Against the handover
 
@@ -50,7 +51,7 @@ current list of what has run where.
 | Custody moves on one confirmation | Prevented: it moves only when the custodian and the named receiver have both confirmed the same history | pgTAP; `ServerHandoverTest` (fakes); live test and emulator rehearsal (real, local stack) |
 | A courier blocks a bad verdict by not confirming | Prevented: a verdict other than PASS quarantines the shipment straight away | pgTAP |
 | A receiver records PASS over a breach, a gap or a failed check | Prevented: the app recomputes the verdict and a declared verdict can only be stricter | `HandoverDecisionTest`, `HandoverOrchestratorTest` (fakes) |
-| Missing readings pass as safe | Prevented: a silence longer than 3 logging intervals makes the verdict UNKNOWN, never PASS. A trip with no recorded start is UNKNOWN too, and says so | `RegressionTest.finding6_*`, `TripStartUnknownTest` (fakes); on devices against the dev project, 3 Dec: a courier's phone off for four days, UNKNOWN at both handovers, QUARANTINED, and a DATA_GAP alert (real) |
+| Missing readings pass as safe | Prevented: a silence longer than 3 logging intervals makes the verdict UNKNOWN, never PASS. A trip with no recorded start is UNKNOWN too, and says so | `RegressionTest.finding6_*`, `TripStartUnknownTest` (fakes); on devices against the dev project, 3 Dec: a courier's phone that stopped recording for four days (most likely switched off or out of battery), UNKNOWN at both handovers, QUARANTINED, and a DATA_GAP alert (real) |
 | A receiver who isn't part of a courier-to-courier handover quarantines the shipment | Allowed, by design: any non-PASS from the receiver holds the shipment at once. It can only ever hold a shipment back, and only a named member can do it (Gate 5 review S10) | pgTAP `0003_trust_core` ("a failed verdict quarantines at once, without the custodian") |
 | A courier's upload signed by another phone, or a reading no signed batch covers | Detected on the Handover screen ("upload checks failed"), from each batch's signature and the uploading device's key; readings this phone hasn't sent yet are not counted | `UploadAuditTest` (fakes) |
 | A scanned QR code is trusted as the shipment | Prevented: a code is only ever an ID to look up | `ShipmentWorkflowTest` (fakes) |
@@ -92,7 +93,7 @@ current list of what has run where.
   URL no longer resolves). Claude never contacted it, by rule, so this rests on the owner's check.
 - **Location privacy (S8, fixed 28 Nov).** While a courier records, the phone uploads a precise fix every minute.
   Since `0005_location_privacy.sql` only the shipment's sender and the person whose phone sent a point can read it,
-  and nobody can 30 days after the trip ends; `append_gps_points` takes at most 500 points per call, each with values
+  and no app user can 30 days after the trip ends; `append_gps_points` takes at most 500 points per call, each with values
   a real fix can have; the courier's phone deletes the points it sent once custody moves on. Left: the sender sees the
   whole route while the trip goes on, and the points stay in the table, unreadable, until the owner runs the purge
   (HANDOFF). Proven in pgTAP (`0006_location_privacy.test.sql`) and applied to the dev project.

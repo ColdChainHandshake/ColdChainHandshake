@@ -13,8 +13,15 @@ it; the evidence for each line is in `docs/agent/PROGRESS.md` and `DECISIONS.md`
 
 - **Holds, on the hosted dev project and real devices:**
   - each person confirms on their own device under their own login;
-  - custody moves only on two confirmations of the same history from two devices;
-  - the server rejects deleted, edited, re-ordered and back-dated readings, and uploads by anyone without custody.
+  - custody moves only on two confirmations of the same history from two devices.
+- **Holds on the local Docker stack, with the same migrations as the dev project:** the server rejects deleted,
+  edited, re-ordered and back-dated readings, and uploads by anyone without custody (pgTAP and the live test). The
+  attack tests ran there, not against the hosted project. The hosted schema's fingerprint (definitions, constraints,
+  policies, privileges) matched the local one on 24 Nov, and every later migration was applied to both from the same
+  file (STATUS).
+- **Not prevented:** someone with the database owner's or the service-role key can rewrite readings and chain heads.
+  A phone that still holds its own copy sees that it no longer matches; only a hardware logger keeping its own signed
+  history would catch it on every phone (THREAT_MODEL).
 - **Holds in code and tests, not with hardware:**
   - the logger protocol, a virtual logger and the firmware library agree on shared test vectors;
   - the receiver's check of a logger's signed history catches edits, cuts, replays, forks and withheld history.
@@ -68,24 +75,24 @@ Also: the Gate 5 reviewer's manual security review of `gate-3..HEAD` (S1 to S12,
 
 ## The 16 findings at the end
 
-| # | Finding | End state |
-|---|---|---|
-| 1 | Anyone with the APK could read and write the cloud data | Closed: deny-by-default, proven on Docker and the dev project; the old demo project deleted by the owner |
-| 2 | Deleting or rewriting the hash chain went unnoticed | Closed: the server recomputes every hash and needs the next sequence; tail deletion caught by the head |
-| 3 | Freezing was never a breach | Closed (domain tests) |
-| 4 | Two checkboxes on one phone stood in for two signatures | Closed: two people, two devices, proven on the dev project |
-| 5 | No sensor, simulated readings | **Open by the owner's switch** (`HARDWARE = none`): the protocol, virtual logger, firmware library and handover check are built and tested; no hardware |
-| 6 | Data gaps counted as safe | Closed: a gap is UNKNOWN; on devices, a four-day gap gave UNKNOWN and QUARANTINED (3 Dec) |
-| 7 | A new alert every tick, no escalation | Closed: one alert per excursion, escalation on a timer; an alert's notification seen on a device (3 Dec) |
-| 8 | A FAIL couldn't be recorded; some statuses never set | Closed |
-| 9 | Recording, sync and GPS stopped when the screen changed | Closed: a foreground service, proven on the S24 (screen off, Doze, kills, 74 minutes offline). GPS in deep Doze not proven |
-| 10 | An app update could wipe the database | Closed: Room migrations with recorded hashes; 797 readings kept through 4 → 5 on the S24 |
-| 11 | The receiver re-downloaded everything every 3 s | Closed: incremental, backing off to 30 s; measured on the dev project |
-| 12 | The QR code was trusted text | Closed: a code is only an ID to look up |
-| 13 | The handover trusted the caller's temperature result | Closed: the verdict is worked out from the readings |
-| 14 | Only one handover per shipment | Closed: multi-leg, proven on devices (`SHIP-2DE57A`, `SHIP-4FCC45`) |
-| 15 | No ViewModels, global state, demo code in production | Closed: ViewModels and Hilt; debug tools only in the debug build |
-| 16 | Build pinned to one PC, a test hit a live server, old SDK, no CI | Closed: clean-clone build, offline tests, CI on GitHub |
+| # | Commit (the fix, or its cited test) | Finding | End state |
+|---|---|---|---|
+| 1 | `67aa2aa` | Anyone with the APK could read and write the cloud data | Closed: deny-by-default, proven on Docker and the dev project; the old demo project deleted by the owner |
+| 2 | `adf006d`, `91fbf99` | Deleting or rewriting the hash chain went unnoticed | Closed: the server recomputes every hash and needs the next sequence; tail deletion caught by the head |
+| 3 | `14ebab9` | Freezing was never a breach | Closed (domain tests) |
+| 4 | `adf006d`, `3f53519` | Two checkboxes on one phone stood in for two signatures | Closed: two people, two devices, proven on the dev project |
+| 5 | open (`cfb2e85`, `5a3a11b`) | No sensor, simulated readings | **Open by the owner's switch** (`HARDWARE = none`): the protocol, virtual logger, firmware library and handover check are built and tested; no hardware |
+| 6 | `14ebab9` | Data gaps counted as safe | Closed: a gap is UNKNOWN; on devices, a four-day gap gave UNKNOWN and QUARANTINED (3 Dec) |
+| 7 | `be3d59b`, `e21b382` | A new alert every tick, no escalation | Closed: one alert per excursion, escalation on a timer; an alert's notification seen on a device (3 Dec) |
+| 8 | `cff7532` | A FAIL couldn't be recorded; some statuses never set | Closed |
+| 9 | `9599fbf`, `229cefc`, `e942e87`, `2e73ea1` | Recording, sync and GPS stopped when the screen changed | Closed: a foreground service, proven on the S24 (screen off, Doze, kills, 74 minutes offline). GPS in deep Doze not proven |
+| 10 | `91fbf99` | An app update could wipe the database | Closed: Room migrations with recorded hashes; 797 readings kept through 4 → 5 on the S24 |
+| 11 | `1a4691c` | The receiver re-downloaded everything every 3 s | Closed: incremental, backing off to 30 s; measured on the dev project |
+| 12 | `3f53519` | The QR code was trusted text | Closed: a code is only an ID to look up |
+| 13 | `cff7532`, `36a1fce` | The handover trusted the caller's temperature result | Closed: the verdict is worked out from the readings |
+| 14 | `837aa9c`, `a3d6ab6` | Only one handover per shipment | Closed: multi-leg, proven on devices (`SHIP-2DE57A`, `SHIP-4FCC45`) |
+| 15 | `1bbe4cc`, `8cbdf71` | No ViewModels, global state, demo code in production | Closed: ViewModels and Hilt; debug tools only in the debug build |
+| 16 | `ca9c39c`, `d20b448`, `03ddefc` | Build pinned to one PC, a test hit a live server, old SDK, no CI | Closed: clean-clone build, offline tests, CI on GitHub |
 
 ## Open issues
 
@@ -99,7 +106,8 @@ Also: the Gate 5 reviewer's manual security review of `gate-3..HEAD` (S1 to S12,
 - **G4-4:** the enrolled logger key is locked but not in the genesis hash, so a receiver trusts the server's copy;
   kept for the pinned Gate 3 app.
 - **29 Nov:** the S24 stopped recording `SHIP-010819`; the owner's answer is that it most likely ran out of battery or
-  was switched off overnight. Not an app fault, and the four-day gap was caught.
+  was switched off overnight. Most likely not an app fault, since it wasn't observed; the four-day gap was caught.
+- **The database owner or the service-role key** can rewrite readings and chain heads; not prevented (THREAT_MODEL).
 - Display-only items left as rated: R3 and R4 (Gate 5), "Taking Over" pre-selecting the person who handed over.
 
 ## The owner's remaining steps

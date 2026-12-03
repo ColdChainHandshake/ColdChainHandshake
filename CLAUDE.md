@@ -72,7 +72,10 @@ Planned: `firmware/` in Phase 4.
 
 ## Rules that matter most
 
-- Work on `rebuild/trust-core`. Never touch `main` or teammates' branches. `PUSH_POLICY` is `local-only`: never push.
+- Work on `rebuild/trust-core`. Never touch `main` or teammates' branches. The switches in force (`HARDWARE`,
+  `FIRMWARE_OWNER`, `PUSH_POLICY`) are the latest lines in `docs/agent/DECISIONS.md`, which override MASTER section 0:
+  since 26 Nov the branch may be pushed (never `main`, never force); tags and pull requests only with the owner's
+  permission for that session.
 - Never rewrite history, force-push, `reset --hard`, `git clean`, delete branches or drop stashes.
 - Small commits, one task each, Conventional Commits. Tag each passed gate `gate-N`.
 - Nothing is done until a command run in this session proves it. Put the command and its last lines in `PROGRESS.md`.

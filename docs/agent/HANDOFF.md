@@ -36,9 +36,9 @@ None open.
 
 ### 1. Review and merge the pull request
 
-A draft PR from `rebuild/trust-core` into `main` is open. Its link is in the last message of the session and in
-PROGRESS. Read it, mark it ready, and merge it yourself; Claude never merges. The gate tags `gate-0` to `gate-6` are
-pushed with it.
+Not open yet (3 Dec, evening). Once Gate 6 is tagged, Claude pushes the gate tags `gate-0` to `gate-6` and opens a
+draft PR from `rebuild/trust-core` into `main`; this item will then carry its link. Read it, mark it ready, and merge it
+yourself; Claude never merges.
 
 ### 2. Back up `D:\cch-keys`
 

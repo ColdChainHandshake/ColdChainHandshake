@@ -1,7 +1,7 @@
 # Demo screenshots
 
-Taken on 3 Dec 2026 on the Android emulator (Pixel 7 image, Android 16), builds of `a14ecc1`, against the dev Supabase
-project. Every reading is simulated on the courier's phone; no logger hardware was used. Screens that show a courier's
+Taken on the Android emulator (Pixel 7 image, Android 16) against the dev Supabase project, all with builds of `a14ecc1`: `01` on 28 Nov 2026, the rest on 3 Dec 2026. Later commits changed some
+wording on these screens (for example "Dispatch Shipment", "Logger label"). Every reading is simulated on the courier's phone; no logger hardware was used. Screens that show a courier's
 location, an email address or anything personal were not captured. The phone runs (a Galaxy S24) were checked from
 layout dumps instead of screenshots. What each run proved is in `docs/agent/PROGRESS.md` (3 Dec).
 

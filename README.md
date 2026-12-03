@@ -1,7 +1,7 @@
 # Cold Chain Handshake
 
-An Android prototype for handing temperature-sensitive cargo from person to person with a record nobody can quietly
-change. A sender creates a shipment. A courier, or several in turn, carries it and records its temperature. A receiver
+An Android prototype for handing temperature-sensitive cargo from person to person with a record that the people
+handling it can't quietly change. (The database's owner can; see the threat model.) A sender creates a shipment. A courier, or several in turn, carries it and records its temperature. A receiver
 inspects it. At each handover both people confirm on their own phones, under their own sign-in. The server, not the
 phones, decides whether a reading can be added, whether custody moves and what is on the record.
 
@@ -33,7 +33,7 @@ phones, decides whether a reading can be added, whether custody moves and what i
   checks, never more lenient, and anything but PASS holds the shipment (QUARANTINED). The receiver records the vial
   monitor and the shake test.
 - **Location privacy**: the courier's position is visible only to the sender and to the courier whose phone recorded
-  it, and to nobody 30 days after the trip ends.
+  it, and to no app user 30 days after the trip ends (the rows stay in the database until the owner purges them).
 - **Debug tools** (debug build only): a chaos lab that injects heat spikes, gaps, network loss and tampering, and a
   local mode that runs a whole trip on one phone with the virtual logger.
 
