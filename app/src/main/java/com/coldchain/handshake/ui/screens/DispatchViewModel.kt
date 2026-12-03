@@ -162,7 +162,7 @@ class DispatchViewModel @Inject constructor(
         val dispatched = shipment.copy(status = ShipmentStatus.DISPATCHED)
         if (saveOrRevert(dispatched, shipment)) {
             simulator.attachShipment(dispatched)
-            banner("Consignment ${dispatched.id} DISPATCHED and sealed")
+            banner("${dispatched.id} dispatched, on this phone only")
         }
     }
 

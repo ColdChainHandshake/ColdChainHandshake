@@ -122,7 +122,7 @@ class DispatchScreenTest {
 
     private fun startJourney() {
         createShipment()
-        click("Dispatch Shipment (Seal Cargo)")
+        click("Dispatch Shipment")
         compose.waitUntil(10_000) { stored()?.status == ShipmentStatus.DISPATCHED }
         click("Start Journey → Enter IN_TRANSIT")
         compose.waitUntil(10_000) { stored()?.status == ShipmentStatus.IN_TRANSIT }

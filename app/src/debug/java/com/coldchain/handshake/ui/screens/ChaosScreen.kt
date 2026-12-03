@@ -254,8 +254,8 @@ fun ChaosScreen(modifier: Modifier = Modifier) {
 
         // Scenario 4: CORRUPT_EVENT
         ChaosCard(
-            title = "Scenario 4: Cryptographic Tamper Injection",
-            description = "Mutates the latest temperature event in Room without recomputing SHA-256 hashes. Handover verification will immediately detect tamper!",
+            title = "Scenario 4: Change a reading without its hash",
+            description = "Changes the latest reading on this phone and leaves its hash as it was. On Handover, the record check finds that the hash no longer matches.",
             icon = Icons.Default.BugReport,
             iconTint = StatusRed,
             isActive = false,
@@ -266,7 +266,7 @@ fun ChaosScreen(modifier: Modifier = Modifier) {
                     if (shipmentId.isNotBlank()) {
                         val corrupted = DebugTools.corruptLatestEvent(DatabaseProvider.getDatabase(context), shipmentId, corruptedTemp = 99.9)
                         if (corrupted) {
-                            actionFeedback = "Corrupted latest telemetry reading to 99.9°C! Go to Handover tab to verify cryptographic tamper detection."
+                            actionFeedback = "Changed the latest reading to 99.9°C without its hash. Open Handover to see the record check."
                             DebugTools.logChaosEvent(
                                 context = context,
                                 shipmentId = shipmentId,

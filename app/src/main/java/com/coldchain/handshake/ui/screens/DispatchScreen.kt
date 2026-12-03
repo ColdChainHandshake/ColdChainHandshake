@@ -79,10 +79,11 @@ fun DispatchScreen(
     val ui by viewModel.state.collectAsStateWithLifecycle()
 
     // The form survives rotation and process death; what has been created lives in the ViewModel.
-    var origin by rememberSaveable { mutableStateOf("Central Cold Hub") }
-    var destination by rememberSaveable { mutableStateOf("St. Jude Pharmacy") }
+    // Neutral placeholders: nothing here should read as a real place or a real device (Gate 6 review G6-2).
+    var origin by rememberSaveable { mutableStateOf("Depot A") }
+    var destination by rememberSaveable { mutableStateOf("Clinic B") }
     var workerId by rememberSaveable { mutableStateOf("W-14") }
-    var loggerId by rememberSaveable { mutableStateOf("LOG-902") }
+    var loggerId by rememberSaveable { mutableStateOf("LABEL-01") }
     var selectedProfileId by rememberSaveable { mutableStateOf(ProductProfiles.DEFAULT.id) }
     var courierEmail by rememberSaveable { mutableStateOf("") }
     var receiverEmail by rememberSaveable { mutableStateOf("") }
@@ -324,7 +325,7 @@ fun DispatchScreen(
                         OutlinedTextField(
                             value = loggerId,
                             onValueChange = { loggerId = it },
-                            label = { Text("Logger ID (as printed on it)") },
+                            label = { Text("Logger label (no hardware logger is read)") },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -343,10 +344,10 @@ fun DispatchScreen(
                     ) {
                         OutlinedButton(
                             onClick = {
-                                origin = "Airport Cold Cargo Hub"
-                                destination = "City Central Hospital"
+                                origin = "Depot C"
+                                destination = "Clinic D"
                                 workerId = "W-24"
-                                loggerId = "LOG-505"
+                                loggerId = "LABEL-02"
                                 viewModel.forgetScannedCode()
                             }
                         ) {
@@ -546,7 +547,7 @@ fun DispatchScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Dispatch Shipment (Seal Cargo)")
+                                Text("Dispatch Shipment")
                             }
                         }
                         ShipmentStatus.DISPATCHED -> if (shipment.genesisHash != null) {

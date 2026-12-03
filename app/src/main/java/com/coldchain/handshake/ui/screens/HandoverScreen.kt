@@ -966,7 +966,7 @@ fun HandoverScreen(modifier: Modifier = Modifier, viewModel: HandoverViewModel =
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "OFFICIAL RECORD: ${result.handover.verdict.name}",
+                                text = "RECORDED: ${result.handover.verdict.name}",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = bannerColor
