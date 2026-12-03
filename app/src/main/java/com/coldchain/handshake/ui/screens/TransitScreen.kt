@@ -488,6 +488,35 @@ fun TransitScreen(
                         fontWeight = FontWeight.Bold,
                         color = tempColor
                     )
+                    // Where the readings come from, and whether the courier has gone quiet: a watcher's own lines, not
+                    // the courier's (Gate 6 review G6-1: both used to sit in the courier's branch, so no watcher saw them).
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = TemperatureCard.lastReadingLine(sortedEvents.firstOrNull()?.timestamp, watching = true) {
+                            timeFormatter.format(Date(it))
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val watcherNote = TemperatureCard.watcherNote(
+                        newestReadingAt = sortedEvents.firstOrNull()?.timestamp,
+                        checkedAt = ui.serverCheckedAt,
+                        checkFailing = ui.serverUnreachable,
+                        tripEnded = ui.tripEnded,
+                        maxSilenceMs = ProductProfiles.byId(
+                            currentShipment?.productProfileId ?: ProductProfiles.DEFAULT.id
+                        ).maxSilenceMs,
+                        formatTime = { timeFormatter.format(Date(it)) }
+                    )
+                    if (watcherNote != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = watcherNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
 
@@ -816,31 +845,12 @@ fun TransitScreen(
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
-                        text = TemperatureCard.lastReadingLine(sortedEvents.firstOrNull()?.timestamp, isMonitorMode) {
+                        text = TemperatureCard.lastReadingLine(sortedEvents.firstOrNull()?.timestamp, watching = false) {
                             timeFormatter.format(Date(it))
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    val watcherNote = if (!isMonitorMode) null else TemperatureCard.watcherNote(
-                        newestReadingAt = sortedEvents.firstOrNull()?.timestamp,
-                        checkedAt = ui.serverCheckedAt,
-                        checkFailing = ui.serverUnreachable,
-                        tripEnded = ui.tripEnded,
-                        maxSilenceMs = ProductProfiles.byId(
-                            currentShipment?.productProfileId ?: ProductProfiles.DEFAULT.id
-                        ).maxSilenceMs,
-                        formatTime = { timeFormatter.format(Date(it)) }
-                    )
-                    if (watcherNote != null) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = watcherNote,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
                 }
             }
 

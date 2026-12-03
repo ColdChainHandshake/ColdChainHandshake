@@ -2,6 +2,7 @@ package com.coldchain.handshake.ui
 
 import android.Manifest
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
@@ -96,6 +97,30 @@ class TransitScreenTest {
         awayInSettings(allow = listOf(Manifest.permission.BLUETOOTH_CONNECT))
 
         assertEquals(before + 1, backgroundAsks)
+    }
+
+    // Gate 6 review G6-1: a phone watching someone else's shipment showed a temperature and "WITHIN PRODUCT RANGE"
+    // without ever saying the readings are simulated on the courier's phone; that line sat in the courier's branch.
+    @Test
+    fun aWatcherIsToldTheReadingsAreSimulatedOnTheCouriersPhone() {
+        server.seedShipment("SHIP-1", custodian = "courier")
+        server.currentUser = "receiver"
+        account.setState(AccountState.Ready("receiver", null, UserProfile("receiver", MemberRole.RECEIVER)))
+        val viewModel = TransitViewModel(
+            account, shipments, workflow, simulator, ShipmentHistorySyncCoordinator(telemetry, server), server,
+            telemetry, recorder,
+            object : RecordedLocations {
+                override val active: StateFlow<Boolean> = MutableStateFlow(false)
+                override fun latest(shipmentId: String) = flowOf<RecordedLocation?>(null)
+            },
+            {}, ActiveShipmentRestorer(simulator, shipments, server, account, recorder), SavedStateHandle()
+        )
+        runBlocking { viewModel.onCodeScanned("SHIP-1").join() }
+        compose.setContent { TransitScreen(viewModel = viewModel) }
+
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText("simulated on the courier's phone", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test

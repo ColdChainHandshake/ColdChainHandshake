@@ -1,5 +1,38 @@
 # Progress
 
+**NEXT ACTION (3 Dec, evening, usage limit).** Gate 6's review (`gate6_review.md`, committed with this) says NOT MET,
+on G6-1 only; there are 14 smaller findings. CI is green at `ebe955e` (run 47076679322). In progress: G6-1. The test
+`TransitScreenTest.aWatcherIsToldTheReadingsAreSimulatedOnTheCouriersPhone` failed first. The fix moves
+`lastReadingLine` and `watcherNote` into the watcher's card in `TransitScreen.kt`; its result is in the commit message.
+Then, in order:
+1. A second `TransitScreenTest` case for the silence note: the server's newest reading 10 minutes old; expect "had
+   reached the server when this phone checked".
+2. Wording, all in `app/src/main`:
+   - G6-2: `DispatchScreen.kt`, no "LOG-902" default, or a label saying there is no hardware logger;
+   - G6-3: `TransitScreen.kt:763`, "CURRENT READING (SIMULATED)";
+   - G6-4: "Seal Cargo" and "sealed" in `DispatchScreen.kt` and `DispatchViewModel.kt` (update the tests and
+     `tools/device` text);
+   - G6-5: `HandoverScreen.kt:969`, "OFFICIAL RECORD" to "RECORDED";
+   - the chaos lab's "Cryptographic …" wording;
+   - "St. Jude Pharmacy" and "City Central Hospital" to neutral placeholders.
+3. Docs:
+   - G6-6: README line 3, plus a THREAT_MODEL row for the database owner or service role;
+   - G6-7: FINAL_REPORT, the attacks ran on the local stack;
+   - G6-8: "no app user";
+   - G6-9: "most likely";
+   - G6-10: a commit column in FINAL_REPORT's findings table. Verified commits: 1 `67aa2aa`; 2 `adf006d`, `91fbf99`;
+     3 `14ebab9`; 4 `adf006d`, `3f53519`; 5 open; 6 `14ebab9`; 7 `be3d59b`, `e21b382`; 8 `cff7532`; 9 `9599fbf`,
+     `229cefc`, `e942e87`, `2e73ea1`; 10 `91fbf99`; 11 `1a4691c`; 12 `3f53519`; 13 `cff7532`, `36a1fce`; 14 `837aa9c`,
+     `a3d6ab6`; 15 `1bbe4cc`, `8cbdf71`; 16 `ca9c39c`, `d20b448`, `03ddefc`;
+   - G6-13: HANDOFF wording, and a DECISIONS line for the owner's permission to push tags and open the PR;
+   - G6-14: both dates in `docs/demo/README.md`;
+   - G6-15: CLAUDE.md points to DECISIONS for the switches in force.
+4. G6-11: a clean clone of HEAD on D: (`git clone`, `local.properties` with `sdk.dir` only, `./gradlew assembleDebug`).
+5. The full proof in five pieces, CI on HEAD, then the same reviewer (or a fresh one) re-checks `gate6_review.md`.
+6. Tag `gate-6`; push the branch and the tags `gate-0` to `gate-6`; open the draft PR; make a bundle on D:.
+
+Device state is unchanged since 3 Dec morning (HANDOFF item 0). Docker is off and the emulator is off.
+
 **Gate 6, 3 Dec (afternoon).** Step C done:
 - FIELD_TEST and THREAT_MODEL (`b2d9956`); README and the notes on the old team docs (`3834291`);
 - the security pass (`5e6c5eb`) and the branch-review fixes (`44cb403`, migration `0006` on dev);
