@@ -1,5 +1,16 @@
 # Progress
 
+**Gate 6's full proof at `db9a4dc` (3 Dec, evening)**, in five foreground pieces, nothing else running:
+
+```text
+./gradlew :core-domain:test --rerun        BUILD SUCCESSFUL in 17s     | tests 151 failures 0
+./gradlew testDebugUnitTest --rerun        BUILD SUCCESSFUL in 1m 45s  | tests 645 failures 0
+./gradlew testReleaseUnitTest --rerun      BUILD SUCCESSFUL in 2m 27s  | tests 567 failures 0
+./gradlew lintDebug                        BUILD SUCCESSFUL in 2m 8s   | 0 errors, 12 warnings
+CCH_RELEASE_KEYS=… ./gradlew assembleRelease assembleDebug   BUILD SUCCESSFUL in 3m 6s | checkReleaseKeepRules
+  | apksigner verify OK; then ./gradlew --stop
+```
+
 **Gate 6 review fixes (3 Dec, evening).** G6-1 `6492bc7`, `b3075d5` (the silence-note test kills its mutant); G6-2 to
 G6-5 and the other wording `2d39ef0`; docs G6-6 to G6-10, G6-13 to G6-15 `6324243`.
 
