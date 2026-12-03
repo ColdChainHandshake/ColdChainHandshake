@@ -135,11 +135,22 @@ On a phone and an emulator: a Galaxy S24 (SM-S921E, Android 17) and a Pixel 7 em
   payloads and the head; its signatures are verified, not compared, because the JVM's ECDSA isn't deterministic. Its
   Bluetooth pages and ring-buffer overwrite are not compared with the vectors. Signing uses mbedTLS 3.6.8. It has never run on a logger board.
 
+- **Devices again, 3 Dec (builds of `a14ecc1`, release under R8):**
+  - `SHIP-010819` was left recording on the S24 from 28 Nov. Its readings stopped after 2.5 hours, for a reason
+    not found: the phone's own database and the server agree, nothing unsent. Four days later every phone's verdict
+    was UNKNOWN ("the readings have a gap") and PASS was never offered. The second courier's phone raised a DATA_GAP
+    alert, and **its own notification was seen in the notification shade**. The server recorded UNKNOWN at both
+    handovers: QUARANTINED.
+  - `SHIP-4FCC45`, a clean multi-leg run: two couriers, then the receiver's PASS, ACCEPTED, two devices per handover.
+  - Location privacy (S8) checked on the dev project as each person: the receiver and the second courier read none of
+    the first courier's points, the sender reads them all.
+  - Rotation scripted and passed on the S24 (`tools/device/rotation_check.sh`).
+  - **Debug local mode on the emulator:** the logger check PASSED on an honest trip. After the chaos lab rewrote five
+    readings and recomputed the chain, the phone's record still added up, the logger check FAILED, and only FAIL could
+    be recorded. Screenshots in `docs/demo/`.
+
 ## Not proven
 
-- An alert's notification seen on a device's screen. The recording notification and the notifications prompt were
-  seen on the S24 and the emulator, and on the S24 an alert raised offline escalated on WorkManager's real timer
-  (27 Nov), but nobody checked the alert's own notification there.
 - GPS in deep Doze. GPS with the screen off and the network on is proven (above).
 - A real logger. None will be used (`HARDWARE = none`). The virtual logger is read at handover only in debug local
   mode; a two-phone handover on the dev project has no logger enrolled, so its logger check is "not checked".

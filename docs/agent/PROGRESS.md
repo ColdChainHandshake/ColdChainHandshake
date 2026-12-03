@@ -1,5 +1,66 @@
 # Progress
 
+**Phase 6 step 4, devices (3 Dec, 05:50 to 06:45 local): `done`.** Builds of `a14ecc1` (debug and signed release) on
+the S24 and the emulator (`-gpu swiftshader_indirect -no-snapshot`), installed in place on 28 Nov so every sign-in
+stayed. Server checked through MCP, counts only; no coordinates or emails kept.
+
+`SHIP-010819`, left recording since 28 Nov (finish prompt step A.1, A.2):
+- On the server: IN_TRANSIT, custodian Gate3 Courier, 153 readings, the newest made 28 Nov 18:48:29 UTC, largest gap
+  between consecutive readings 61 s, 168 GPS points. The S24's own database: 153 readings, newest 00:18:29 local, 0
+  unsent. Nothing was lost in transit; the phone stopped making readings.
+- Why it stopped is not known: no foreground service, no process, no notification on 3 Dec; the dropbox has no app
+  crash or ANR since 28 Nov; the only boot since 24 Nov is 2 Dec 20:43 (`reboot,lpm`: started from the charging screen,
+  so the phone had been off). Not reproduced; recorded in HANDOFF as an open question about the S24.
+- Opening the debug app resumed recording (the shipment was remembered; custody was still the courier's). A, B and the
+  receiver's screens all showed **FINAL VERDICT: UNKNOWN, "The readings have a gap, so the shipment is held"**; PASS was
+  never offered. A named Courier Two and confirmed; B (emulator, release under R8) recorded UNKNOWN (no reason needed:
+  the checks found it) and took over; B's phone raised a **DATA_GAP alert, "No readings for 6096:22"**, whose own
+  notification ("Supervisor alert: SHIP-010819", channel `cold_chain_alerts`, importance high) was seen in the
+  emulator's notification shade (`docs/demo/08_alert_notification.png`: STATUS "Not proven" item closed). B recorded 6
+  readings (location refused on that emulator, so `connectedDevice` only), named the receiver and confirmed; the
+  receiver (S24, release) was offered only UNKNOWN or FAIL and recorded UNKNOWN.
+- Server: custody START (28 Nov 16:14:36 UTC), TRANSFER to Courier Two (3 Dec 00:32:44), TRANSFER to Gate3 Receiver
+  (00:39:46); each handover's release and verdict on the same head from two devices (`88017876`/`1ead62c6` on
+  `e039e780`, `1ead62c6`/`ed74d252` on `cb1a7ca8`); final status **QUARANTINED**, 168 readings. All three phones
+  stopped recording by themselves. A's phone holds 0 GPS rows for the shipment (S8 clean-up); 231 rows of older trips,
+  which ended before this build, remain on it.
+- **A gap of days is caught**: by the verdict on every phone, by the server's recorded UNKNOWN and QUARANTINED, and by an
+  alert that escalated to a supervisor notification.
+
+`SHIP-4FCC45`, the clean demo run (A.3): created and dispatched by the sender (emulator, debug), couriers Gate3 Courier
+then Courier Two, receiver Gate3 Receiver. A (S24, debug, `connectedDevice|location`) recorded 7 minutes and
+confirmed; B (emulator, release under R8) recorded PASS (stage 1, shake test passed), took over, recorded about 4
+minutes and confirmed; the receiver (S24, release) recorded PASS: **ACCEPTED**. Server: START, TRANSFER, TRANSFER;
+confirmations `88017876`/`1ead62c6` on `6c5b862f` and `1ead62c6`/`ed74d252` on `c86fd493`; 12 readings, seq 1 to 12;
+9 GPS points stored. **S8 on hosted, as PostgREST runs it** (`set local role authenticated` and each user's JWT claim,
+inside one transaction, IDs read first as owner): Gate3 Receiver reads 0, Courier Two 0, Gate3 Sender 9 (and on
+`SHIP-010819`: receiver 0, Courier Two 0, Gate3 Courier 176 of 176, sender 176). All phones stopped; A's phone holds 0
+GPS rows for the shipment. Typing slip on the way: the couriers field lost its last two characters, so only the first
+courier was added; the app said "Created …, but people weren't added", and dispatch refused until both were added.
+
+Rotation (A.4): `S=RZCY820AG0F; source tools/device/rotation_check.sh; rotation_check SHIP-4FCC45` on the S24's debug
+app, watching: `PASS: SHIP-4FCC45 and every text on screen survived landscape and back in the same process`.
+
+Local mode on the emulator's debug app (A.6, finish prompt step 1e; DECISIONS 3 Dec): signed out of Gate3 Sender,
+"Continue Without an Account (Debug)", created and dispatched `SHIP-CF3A4A`, recorded 7 readings. Handover:
+**LOGGER: PASSED**, "The logger's own signed history matches the shipment's readings" (`09_…png`). Chaos lab,
+"Rewrite last five readings": "Rewrote 5 readings to 4.0 °C and recomputed the chain". Handover: **RECORD UNBROKEN**
+(the phone's chain still adds up), **LOGGER: FAILED**, "Reading 3 differs from the logger's record" to reading 7,
+**FINAL VERDICT: FAIL**, and only "Record FAIL handover" offered (`10_…png`).
+
+Found on the devices, for step B:
+1. Local mode never sets the trip's start (`journeyStartedAt` stays null when Dispatch starts recording), so an honest
+   local trip is UNKNOWN; and an unknown window is worded "The readings have a gap", which is false.
+2. "N upload checks failed: NOT_COVERED at 162-162" in red on a courier's own Handover: the reading was made on that
+   phone and not yet sent (the server holds its batch, signed a second later). The audit should look only at readings
+   the server has.
+3. A status badge in the wrong colour: QUARANTINED green on Transit, ACCEPTED amber.
+4. A data gap of days shown as "6096:22" (minutes and seconds).
+5. Adding people stops at the first unknown address; the ones after it are never tried.
+6. "Taking Over" pre-selects the person who just handed the shipment over (UX, noted only).
+7. Transit's members were read only once custody existed (fixed in the tree, not yet tested); the "Paired Logger"
+   wording (fixed in the tree, not yet tested).
+
 **Phase 6 steps 2 and 3 (28 Nov, evening): `done`.** `a14ecc1`: R2 (failed first), mutant 28's screen test (kills it),
 `tools/device/rotation_check.sh` (C7, to be run in 6.2). 6.1: `docs/TEST_PYRAMID.md`, counts from this full proof at
 `a14ecc1`, in four pieces, nothing else running (Docker quit, no emulator):
