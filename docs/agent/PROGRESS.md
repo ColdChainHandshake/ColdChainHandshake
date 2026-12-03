@@ -1,6 +1,27 @@
 # Progress
 
-**NEXT ACTION (3 Dec, ~07:20, session paused by the owner).** Done this session: step A (devices), step B (`c93cab7`,
+**Gate 6, 3 Dec (afternoon).** Step C done:
+- FIELD_TEST and THREAT_MODEL (`b2d9956`); README and the notes on the old team docs (`3834291`);
+- the security pass (`5e6c5eb`) and the branch-review fixes (`44cb403`, migration `0006` on dev);
+- HANDOFF (`a651719`); FINAL_REPORT; every checklist below ticked.
+
+CI was green at `5721d16` (run 47013440293) and `c93cab7` (47013215841) before this session. Full proof at
+`a651719`, in five foreground pieces with nothing else running (Docker quit, emulator off):
+
+```text
+./gradlew :core-domain:test --rerun        BUILD SUCCESSFUL in 25s     | tests 151 failures 0
+./gradlew testDebugUnitTest --rerun        BUILD SUCCESSFUL in 2m 3s   | tests 643 failures 0
+./gradlew testReleaseUnitTest --rerun      BUILD SUCCESSFUL in 3m 38s  | tests 567 failures 0
+./gradlew lintDebug                        BUILD SUCCESSFUL in 2m 51s  | 0 errors, 12 warnings
+CCH_RELEASE_KEYS=… ./gradlew assembleRelease assembleDebug   BUILD SUCCESSFUL in 3m 25s | checkReleaseKeepRules
+  | apksigner verify OK; then ./gradlew --stop
+pgTAP (local stack, 3 Dec): Files=6, Tests=281, PASS; db advisors --local: no issues
+```
+
+Next: push, CI on the pushed commit, the fresh Gate 6 review (`gate6_review.md`), then the tag, tags pushed, the draft PR,
+and a bundle on D:.
+
+**NEXT ACTION (3 Dec, ~07:20, session paused by the owner; done since, see above).** Done this session: step A (devices), step B (`c93cab7`,
 pushed; targeted run `:core-domain:test` plus 15 app classes, tests 416 failures 0). gate-0 to gate-5 are tagged
 locally, and gate-4 is on `e179af3`; none of the tags are pushed. Device state: the emulator is off. Its debug install
 is **signed out**, in local mode (`SHIP-CF3A4A` paused); its release install is Courier Two. The S24's debug install is
@@ -550,7 +571,8 @@ select ... from readings where shipment_id='SHIP-49A74F' and logger_ts between 2
   moment recording starts, so before any reading it named a time no reading was made. Fixed test-first (`ddfbb38`):
   `TemperatureCardTest.theLineUnderTheTemperatureNamesTheNewestStoredReadingOrSaysThereIsNone` failed first
   (unresolved `lastReadingLine`), then 5/5; release compiles
-- [ ] Still to do (seen on the emulator today): "Room Local Database" on Transit's log, a hash prefix (`#6380742e`) on
+- [x] (Done in the honesty pass of 27 Nov; the 3 Dec screenshots show "On this phone", "LOG-902 • reading n" and no
+  hash prefix.) Still to do (seen on the emulator today): "Room Local Database" on Transit's log, a hash prefix (`#6380742e`) on
   every reading on Transit and Handover, the sender's account UUID as "Worker: …" on Handover, wrapped labels
   (CONTINUE Step 4). "Checked every few seconds" and "while this screen is open" become false with finding 11 and
   GPS, and change in those commits
@@ -766,8 +788,9 @@ app/build/generated/source/buildConfig/debug/.../BuildConfig.java (regenerated 2
   network constraint, backoff). Take Custody asks for Nearby devices. `RecordingLoopTest` 13 (8 of 12 failed against
   a stub loop; the 13th, status on resume, failed first), `RecordingServiceTest` 6 (Hilt, Robolectric),
   `SyncWorkerTest` 4. Decisions and test changes in `DECISIONS.md` (26 Nov)
-- [ ] Open from MASTER 5.5 item 2: GPS in the service and queued in Room (`DECISIONS.md`)
-- [ ] **Device proofs on the hosted dev project** (`doing`, 26 Nov from 21:10; the debug APK of `9599fbf`, dex: dev ref
+- [x] Open from MASTER 5.5 item 2: GPS in the service and queued in Room (`DECISIONS.md`). Done 27 Nov (DECISIONS,
+  "GPS moves into the recording service"); proven on the S24 (`SHIP-1D87CC`)
+- [x] **Device proofs on the hosted dev project** (done; see the 27 Nov and 3 Dec entries) (`doing`, 26 Nov from 21:10; the debug APK of `9599fbf`, dex: dev ref
   2, demo ref 0, placeholder 0). Courier: the owner's S24 (the app had been uninstalled; fresh install, courier code
   from the owner). Sender, then receiver: the emulator (`pm clear` between; codes from the owner). Two shipments
   created and dispatched by the sender: `SHIP-49A74F` (the long run) and `SHIP-1D87CC` (kill and alert tests)
@@ -917,7 +940,7 @@ missing since was only the dev project, checked here mechanically against the sa
   window covered the Take Custody button; tapping the button's right part worked
 - [x] Receiver signed in again on the cleared emulator and opened it on Transit: `IN_TRANSIT`, telemetry log 2
   readings at 20:58:37
-- [ ] `SHIP-D9E438` can't reach PASS. At about 21:01 the S24 went to another app (Brave) and the `05b342e` build
+- [x] (A note, not a task: left as recorded.) `SHIP-D9E438` can't reach PASS. At about 21:01 the S24 went to another app (Brave) and the `05b342e` build
   records only while Transit is on screen (no foreground service until 5.2), so the last reading is seq 5, received
   21:00:38. The gap is past the 3-minute limit, so this shipment can only end UNKNOWN. It is left IN_TRANSIT on the
   server. A real-world case for 5.2's foreground service
@@ -1319,13 +1342,13 @@ items 1 and 3 after `gate-3`.
   `HandoverOrchestrator` take the outcome and can only lower the verdict (`LoggerCheckVerdictTest`, two orchestrator
   tests). Two mutants applied by hand (a hole treated as a late tail; overwritten readings compared anyway): each
   failed its test, then reverted. The screen wiring waits for item 1
-- [ ] 4.1 Logger readings in the app. `gate-3` is tagged, so this runs after Gate 5 (CONTINUE Step 5). Carry forward: `LoggerHandoverCheck` returns NOT_CHECKED
+- [x] (Done 28 Nov: `5d457d6`, `0a0c637`, `25b1a41`, `3dfd25a`; debug local mode `5a3a11b`.) 4.1 Logger readings in the app. `gate-3` is tagged, so this runs after Gate 5 (CONTINUE Step 5). Carry forward: `LoggerHandoverCheck` returns NOT_CHECKED
   whenever no link is passed. The screen wiring must pass UNKNOWN instead when the shipment has a real (hardware)
   logger enrolled that this phone can't reach, and needs a test for it; only a virtual logger on another phone may
   stay NOT_CHECKED
-- [ ] 4.3 Server: logger key and start sequence on the shipment. After Gate 5 (CONTINUE Step 5), backward
-  compatible with the `05b342e` app
-- [ ] Gate 4: from 26 Nov `FIRMWARE_OWNER = claude` and `HARDWARE = none`: closes as "met without hardware" once
+- [x] 4.3 Server: logger key and start sequence on the shipment. After Gate 5 (CONTINUE Step 5), backward
+  compatible with the `05b342e` app. Done: `6c1c3d1`, the `05b342e` check 3/3, applied to dev 28 Nov
+- [x] (`gate-4` tagged on `e179af3`, 28 Nov, met without hardware.) Gate 4: from 26 Nov `FIRMWARE_OWNER = claude` and `HARDWARE = none`: closes as "met without hardware" once
   the firmware host tests pass and items 4.1 and 4.3 are done (superseding "waiting for the owner's firmware")
 
 ```text
@@ -1590,12 +1613,13 @@ message use those numbers.
 
 - [x] 4.1 `docs/protocol/LOGGER_PROTOCOL.md`. Written in `863ccd5`; signed off by the owner on 26 Nov
   (`PROTOCOL_Q4 = drafts`), with the minimum MTU rule written in
-- [ ] 4.2 Virtual logger. Kotlin protocol, virtual logger, verifier and ingestor in `cfb2e85`, checked against the
-  Python vectors. Connecting it to the app is FINISH Block 4 item 1 (below)
+- [x] 4.2 Virtual logger. Kotlin protocol, virtual logger, verifier and ingestor in `cfb2e85`, checked against the
+  Python vectors. Connecting it to the app is FINISH Block 4 item 1 (below). Done: in debug local mode (`5a3a11b`),
+  against the vectors itself (`6f0d669`)
 - [x] 4.3 BLE ingestion behind `TelemetryRepository`: the BLE adapter is done against a fake GATT layer (FINISH
   Block 4 item 4); never run on hardware (`HARDWARE = none`)
-- [ ] 4.4 Receiver reads and verifies the logger at handover. Domain half done (FINISH Block 4 item 2); the screen
-  wiring is FINISH item 1's
+- [x] 4.4 Receiver reads and verifies the logger at handover. Domain half done (FINISH Block 4 item 2); the screen
+  wiring is FINISH item 1's. Done: `0a0c637`, `25b1a41`, `5a3a11b`; on the emulator in local mode, 3 Dec
 - [x] 4.5 Firmware. Interfaces, failing tests and `WALKTHROUGH.md` done in `487db13`. With `FIRMWARE_OWNER = claude`
   Claude wrote the bodies on 26 Nov: 39/39 host tests pass with MSYS2 g++ (Session of 26 Nov). PlatformIO skeleton
   skipped while `HARDWARE = none`; never run on a board
@@ -1628,35 +1652,64 @@ The live list for Phase 5 is "FINISH run, Block 5" below and CONTINUE Step 2 abo
 - [x] 5.6 Release build. R8, signing from `CCH_RELEASE_KEYS`, version 0.5.0 (`da4e737`); run on devices under R8
   (27 Nov, evening; one keep rule fixed, `55bc5c9`)
 
-**Gate 5:** reviewer and security review of `gate-3..HEAD` next (Session of 27 Nov, evening).
+**Gate 5:** `gate-5` tagged on `9f54987` (28 Nov): `gate5_review.md` (with the security review of `gate-3..HEAD`),
+the full proof in four pieces, CI run 46100511408.
 
 ## Phase 6: Verification kit and hand-off
 
-- [ ] 6.1 Test pyramid summary
-- [ ] 6.2 Emulator walk-through and screenshots
-- [ ] 6.3 `docs/FIELD_TEST.md`
-- [ ] 6.4 `docs/THREAT_MODEL.md`
-- [ ] 6.5 README rewrite
-- [ ] 6.6 Security pass and branch review
-- [ ] 6.7 `docs/agent/FINAL_REPORT.md`
+- [x] 6.1 Test pyramid summary: `docs/TEST_PYRAMID.md` (`d593a6a`; counts refreshed from Gate 6's full proof, 3 Dec)
+- [x] 6.2 Walk-through and screenshots: the device runs of 3 Dec (`SHIP-010819`, `SHIP-4FCC45`, local mode), ten
+  screenshots in `docs/demo/` (`438d622`); the S24 from layout dumps only
+- [x] 6.3 `docs/FIELD_TEST.md` (`b2d9956`)
+- [x] 6.4 `docs/THREAT_MODEL.md`: every row's evidence checked; S9 and S10 rows (`b2d9956`)
+- [x] 6.5 README rewrite (`3834291`)
+- [x] 6.6 Security pass and branch review: `security_review_phase6.md` (`5e6c5eb`); five findings fixed (`44cb403`)
+- [x] 6.7 `docs/agent/FINAL_REPORT.md` (3 Dec)
 
-**Gate 6:** not started.
+**Gate 6:** the full proof at `a651719` in five pieces (top of this file); CI, the fresh review and the tag follow.
 
 ## Definition of done (section 6)
 
-- [ ] Findings 1 to 16 each closed, with the commit and test that prove it
-- [ ] Clean clone builds on Windows with only `JAVA_HOME` and `local.properties` set by the owner
-- [ ] CI workflow runs unit tests, lint and database tests
-- [ ] anon has no access; members see only their shipments; readings are append-only
-- [ ] Tail deletion, edits, re-ordering, gaps in sequence, wrong custodian, same-device dual confirmation and clock skew are rejected or flagged, each by a test
-- [ ] Heat, freeze and gap verdicts per product profile; one alert per excursion; timed escalation with notifications
-- [ ] PASS, FAIL and UNKNOWN handovers recordable; quarantine and replacement reachable; VVM and shake test captured
-- [ ] Recording and sync survive backgrounding, process death and offline periods
-- [ ] Logger protocol documented with shared test vectors; virtual logger and (if any) hardware path verified at handover
-- [ ] Multi-leg custody works
-- [ ] No secrets in git history added by you; `local.properties` untouched by you
-- [ ] README, THREAT_MODEL, FIELD_TEST and FINAL_REPORT written; no overclaiming text in the app
-- [ ] HANDOFF lists every action the owner still has to take
+Ticked on 3 Dec, each with its evidence or a recorded reason.
+
+- [x] **Findings 1 to 16 each closed, with the commit and test that prove it**: STATUS "The 16 findings" and
+  FINAL_REPORT; 15 closed. **Finding 5 is open by the owner's switch** (`HARDWARE = none`, MASTER section 0,
+  DECISIONS): the protocol, virtual logger, firmware library and handover check are built and tested; readings are
+  still simulated.
+- [x] **Clean clone builds on Windows with only `JAVA_HOME` and `local.properties`**: Gate 1 (24 Nov, the
+  clean-clone build in this file); CI builds from a fresh checkout on every push.
+- [x] **CI runs unit tests, lint and database tests**: `.github/workflows/ci.yml`; run 47013440293 at `5721d16`
+  (android: domain and app tests for both builds, lint, release build; database: pgTAP and advisors; firmware).
+- [x] **anon has no access; members see only their shipments; readings are append-only**: pgTAP `0001`, `0002`,
+  `0003`; live tests `someoneNotSignedInSeesNothing`, `aStrangerSeesNoneOfAnotherShipment`; the hosted
+  deny-by-default queries (Gate 1).
+- [x] **Tail deletion, edits, re-ordering, gaps, wrong custodian, same-device dual confirmation and clock skew are
+  rejected or flagged, each by a test**: pgTAP `0003` (CC001, CC003, CC004, CC002, CC005, CC009; `clock_ahead`
+  flagged), `0004_chain_vectors`; `RegressionTest.finding2_*`; `ClockSkewDetectorTest`; the live test.
+- [x] **Heat, freeze and gap verdicts per product profile; one alert per excursion; timed escalation with
+  notifications**: `RegressionTest.finding3_*`, `finding6_*`, `finding7_*`; `ProductProfileEvaluationTest`;
+  `AlertNotificationsTest`; an alert's own notification seen on the emulator (3 Dec, `docs/demo/08_…png`).
+- [x] **PASS, FAIL and UNKNOWN recordable; quarantine and replacement reachable; VVM and shake test captured**:
+  `HandoverDecisionTest`, `ShipmentLifecycleTest`; pgTAP (`request_replacement`, quarantine); all three recorded on
+  the dev project with vial monitor and shake test stored on the confirmations (3 Dec).
+- [x] **Recording and sync survive backgrounding, process death and offline periods**: STATUS (the S24: screen off,
+  deep Doze, kills online and offline, 74 and 53 minutes offline); `RecordingServiceTest`, `RecordingLoopTest`,
+  `SyncServiceTest`. GPS in deep Doze is not proven (STATUS, "Not proven").
+- [x] **Logger protocol documented with shared test vectors; virtual logger and (if any) hardware path verified at
+  handover**: `LOGGER_PROTOCOL.md`, `logger_vectors.json` (Kotlin, C++ and Python agree); `VirtualLoggerVectorsTest`;
+  `ServerHandoverTest`; on the emulator in local mode (3 Dec, PASSED, then FAILED after the chaos rewrite).
+  Hardware path: none, by the owner's switch.
+- [x] **Multi-leg custody works**: `MultiLegHandoverTest`, the live test, `SHIP-2DE57A` (27 Nov) and `SHIP-4FCC45`
+  (3 Dec) on the dev project.
+- [x] **No secrets in git history added by you; `local.properties` untouched by you**: a scan of every line added on
+  the branch (3 Dec) finds no secret key, JWT or private-key block, and no `local.properties`, keystore or `.env` file
+  was ever committed. The deny rules in `.claude/settings.json` block reading or editing `local.properties`; the
+  owner set it on 26 Nov. The published logger test key in `logger_vectors.json` is a documented test key, refused
+  everywhere.
+- [x] **README, THREAT_MODEL, FIELD_TEST and FINAL_REPORT written; no overclaiming text in the app**: all four
+  written; the honesty passes (Gate 5 C8, "paired logger" in `c93cab7`, "people weren't added" in `44cb403`); the
+  Gate 6 reviewer checks the app's text again.
+- [x] **HANDOFF lists every action the owner still has to take** (`a651719`)
 
 ## FINISH run, Block 5: Phase 5 (started 23 Nov, while Blocks 1 and 3 wait)
 

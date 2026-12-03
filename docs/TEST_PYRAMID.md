@@ -1,26 +1,27 @@
 # Test pyramid
 
-What is tested, how, and how many, from the full proof at `a14ecc1` (28 Nov 2026) and the pgTAP run of the same day.
+What is tested, how, and how many, from Gate 6's full proof at `a651719` (3 Dec 2026) and the pgTAP run of the same
+day.
 This is a prototype: the tests show what the code does, not that it is fit for real vaccine or medicine stock.
 
 ## Counts
 
 | Layer | Where | How it runs | Tests |
 |---|---|---|---|
-| Domain unit tests | `core-domain/src/test` | Plain JVM, no Android | 143 |
-| App unit tests | `app/src/test` (shared by debug and release) | JVM, with fakes for the server | 557 |
-| ... of the debug run's 635, plain JVM | | JVM only | 415 |
-| ... under Robolectric | `app/src/test`, `app/src/testDebug`, `app/src/testRelease` | Android framework on the JVM: Room on real SQLite, WorkManager's test harness, services | 173 (153 in the release run) |
-| ... Compose UI tests | `app/src/testDebug` | Robolectric with `createComposeRule`: the real screens, driven by their semantics | 47 |
-| Debug-only tests | `app/src/testDebug` (included above) | Use debug-only code (chaos lab, local mode) | 78 |
+| Domain unit tests | `core-domain/src/test` | Plain JVM, no Android | 151 |
+| App unit tests | `app/src/test` (shared by debug and release) | JVM, with fakes for the server | 564 |
+| ... of the debug run's 643, plain JVM | | JVM only | 421 |
+| ... under Robolectric | `app/src/test`, `app/src/testDebug`, `app/src/testRelease` | Android framework on the JVM: Room on real SQLite, WorkManager's test harness, services | 174 (154 in the release run) |
+| ... Compose UI tests | `app/src/testDebug` | Robolectric with `createComposeRule`: the real screens, driven by their semantics | 48 |
+| Debug-only tests | `app/src/testDebug` (included above) | Use debug-only code (chaos lab, local mode) | 79 |
 | Release-only tests | `app/src/testRelease` | Prove the release build has no debug tools | 3 |
 | Instrumented tests | `app/src/androidTest` | On a phone or emulator | 3 (`KeystoreDeviceSignerTest`, run on the Galaxy S24 and the emulator, 23 Nov) |
-| Database tests | `supabase/tests/database` | pgTAP on the local Docker stack (Supabase's own Postgres 17) | 279 |
+| Database tests | `supabase/tests/database` | pgTAP on the local Docker stack (Supabase's own Postgres 17) | 281 |
 | Firmware host tests | `firmware/tests` | GoogleTest with MSYS2 g++ (CI: g++, then ASan/UBSan with clang, and 30 s of fuzzing per decoder) | 39 |
 | Live integration test | `LiveSupabaseIntegrationTest` | The app's own client against a real Supabase API (the local stack); off by default | 4 |
 
-Distinct Kotlin tests on the JVM: 143 + 557 + 78 + 3 = **781**. The debug run executes 635 of them and the release run
-560, because `app/src/test` runs in both builds.
+Distinct Kotlin tests on the JVM: 151 + 564 + 79 + 3 = **797**. The debug run executes 643 of them and the release run
+567, because `app/src/test` runs in both builds.
 
 At the start (`BASELINE.md`, 30 Oct): 159 app unit tests and 8 live tests that weren't run, no domain module, no
 database tests, no firmware, no instrumented tests, no CI.
@@ -40,7 +41,7 @@ source (RFC 6979).
 
 Tests whose whole point is that an attack fails.
 
-- **Database (pgTAP), 279 checks in six files.** Strangers and signed-out callers see nothing (`0001`, `0002`).
+- **Database (pgTAP), 281 checks in six files.** Strangers and signed-out callers see nothing (`0001`, `0002`).
   `0003` covers each shortcut being refused:
   - a stale head, a gap, a re-ordered or edited reading;
   - an upload by someone without custody;
@@ -50,14 +51,14 @@ Tests whose whole point is that an attack fails.
     `clock_ahead`; the threat model says what that leaves open.
 
   Then the logger's test key refused (`0005`), and location bounds and readers (`0006`).
-- **Kotlin, 100 tests in ten classes:**
+- **Kotlin, 103 tests in ten classes:**
   - `LoggerHandoverCheckTest` (23), `LoggerHistoryForkTest` (4), `RecordsRunExactlyTest` (2): an edited, removed,
     invented, replayed, truncated, withheld or forked logger history; a sequence overflow.
   - `ServerHandoverTest` (22): what the receiver's confirmation records when the logger disagrees.
   - `BleLoggerLinkTest` (15): forged headers, extra records, silent notifications.
   - `TestLoggerKeyTest` (7), `TestLoggerKeyRefusedTest` (2): the published key and its mirror.
-  - `ShipmentWorkflowTest` (13): scanned text is never trusted.
-  - `UploadAuditTest` (7): an unsigned batch, one signed by another phone's key, readings no batch covers.
+  - `ShipmentWorkflowTest` (14): scanned text is never trusted.
+  - `UploadAuditTest` (9): an unsigned batch, one signed by another phone's key, readings no batch covers.
   - `RegressionTest` (5): findings 2, 3 and 6 to 8, from the original review.
 - **Mutation runs:** Gate 4 (`gate4_review.md`) and Gate 5 (`gate5_review.md`) each applied mutants by hand and named
   the test that killed each one; survivors led to new tests.

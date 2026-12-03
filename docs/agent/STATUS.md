@@ -1,6 +1,6 @@
 # Status: what is proven, and on what
 
-Updated 28 Nov 2026. This is a prototype. Nothing here makes it fit for real vaccine or medicine stock. No physical
+Updated 3 Dec 2026. This is a prototype. Nothing here makes it fit for real vaccine or medicine stock. No physical
 temperature logger has been used at any point (`HARDWARE = none`): every reading so far is simulated on a phone.
 
 "Real system" means a hosted Supabase project, an emulator or phone, or a real database running in Docker.
@@ -70,13 +70,18 @@ wrong about the world: the first real run found a server rule the fake server di
 The rest ran on the local Docker stack (Supabase's own Postgres 17, GoTrue, PostgREST and Kong images), not a
 hosted project.
 
-- **Database rules:** `npx supabase test db`, 238 of 238 checks pass. `db advisors --local`: no issues. They cover:
+- **Database rules:** `npx supabase test db`, 281 of 281 checks pass (3 Dec). `db advisors --local`: no issues.
+  They cover:
   - strangers are locked out;
   - readings can't be edited or deleted;
   - a dropped, edited, re-ordered or back-dated reading is refused;
   - only the custodian can upload;
-  - one phone can't confirm for both people.
-- **The app's own server client, uploader and checks, for one whole handover:** `LiveSupabaseIntegrationTest`, 3 of 3.
+  - one phone can't confirm for both people;
+  - the logger test key is refused;
+  - location points are bounded, readable only by the sender and the recording phone's owner, and unreadable 30 days
+    after the trip ends (migrations `0005` and `0006`, both also on the dev project).
+- **The app's own server client, uploader and checks, for one whole handover:** `LiveSupabaseIntegrationTest`, 4 of 4
+  (3 Dec, against the local stack with `0006`; the pinned Gate 3 build's own copy, 3 of 3).
   - It signs up three accounts. The sender creates and dispatches a shipment, the courier takes custody and uploads
     signed readings, and the receiver downloads and verifies them. Custody moves only after both confirm.
   - Each shortcut is refused: a stale chain head, an edited reading, an upload by someone without custody, one phone
