@@ -462,6 +462,23 @@ class TransitViewModelTest {
         visible.cancel()
     }
 
+    // Phase 6 branch review: one failed member read on the first round left the watcher "waiting for live GPS updates"
+    // until custody next moved. The members are read again until this person's role is known.
+    @Test
+    fun aFailedFirstMemberReadIsTriedAgainUntilTheRoleIsKnown() = runTest {
+        server.seedShipment("SHIP-1", custodian = "courier")
+        signInAs("receiver", MemberRole.RECEIVER)
+        server.failNextMembers = java.io.IOException("No signal")
+        val vm = viewModel()
+        vm.onCodeScanned("SHIP-1").join()
+        val visible = backgroundScope.launch { vm.runWhileVisible() }
+
+        advanceTimeBy(10_000)
+
+        assertTrue(vm.state.value.locationHidden)
+        visible.cancel()
+    }
+
     // Found on the S24 (28 Nov): before anyone held custody, a courier watching saw "Waiting for live GPS updates",
     // because the member list was read only once custody existed.
     @Test

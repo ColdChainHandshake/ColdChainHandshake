@@ -207,9 +207,6 @@ object BreachDetector {
     }
 
     /**
-     * Formats milliseconds into a readable mm:ss string.
-     */
-    /**
      * Minutes and seconds under an hour, as the screens have always shown an excursion; hours and minutes, then days and
      * hours, beyond it, so a gap of days doesn't read "6096:22" (found on the emulator, 3 Dec).
      */

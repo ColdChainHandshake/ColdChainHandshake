@@ -57,5 +57,27 @@ to filter.
 
 ## Branch review
 
-A separate bounded review of the same range for correctness and project rules (`pr-review-toolkit`'s code reviewer)
-is in the section below, once it has run.
+`pr-review-toolkit`'s code reviewer, bounded the same way (one sitting, code only, nothing changed), over the same
+range for correctness, the project's rules and honesty. It found one Medium issue and three Low ones, all fixed on
+3 Dec, each test-first:
+
+| ID | Severity | Where | What | Fix, and the test that failed first |
+|---|---|---|---|---|
+| B6-1 | Medium (privacy) | `0005_location_privacy.sql`, `private.trip_ended_at` | A receiver who records FAIL or UNKNOWN at delivery takes custody of a QUARANTINED shipment, which never becomes ACCEPTED. So the trip never "ended", the sender could read the route for ever, and the purge never deleted it. This contradicted the 30-day promise in README, THREAT_MODEL and the app. | Migration `0006_trip_end_for_retention.sql`: the trip also ends at a custody move to a member with the receiver role. Quarantined on the road, it still counts as on the move. pgTAP `0006_location_privacy` gained two cases: still readable on the road, unreadable 31 days after the receiver took it, purged. Both failed first. pgTAP Files=6, Tests=281, PASS; advisors clean. Live tests: HEAD 4/4, `05b342e` 3/3. Applied to the dev project through MCP; grants unchanged; `SHIP-010819` now counts as ended. |
+| B6-2 | Low (test) | `0006_location_privacy.test.sql` "a fractional time is refused" | The time was in 2023, so the date check refused it and the whole-number check was untested. | Dated now plus 0.5 ms; the mutant that drops the whole-number check is killed. |
+| B6-3 | Low (honesty) | `DispatchViewModel` | When some addresses failed, the banner said "people weren't added", although the others had been. | "Created SHIP-…. Not added: <address> (reason)". `DispatchViewModelTest.aRefusedPersonIsReportedAndTheShipmentStays` (expectation changed, failed first). |
+| B6-4 | Low (display) | `TransitViewModel.watch` | One failed member read on the first round left a non-sender "waiting for live GPS updates" until custody next moved. | The member list is read again on every round until this person's role is known; the backoff is unchanged. `TransitViewModelTest.aFailedFirstMemberReadIsTriedAgainUntilTheRoleIsKnown`, failed first. |
+| B6-5 | Minor | `BreachDetector.formatDuration` | Two KDoc blocks; the first was stale. | Removed. |
+
+The reviewer also checked and found sound:
+- the `0005` access rules, the `append_gps_points` checks and their order, and `plan(27)`;
+- the `0003` fixture edit;
+- that `forgetSentLocation` doesn't re-enter the sync lock;
+- that no Room entity or RPC changed;
+- `TRIP_START_UNKNOWN`, `UploadAudit`'s SYNCED filter, the `formatDuration` limits, `addPeople`'s handling of
+  cancellation, and `StatusTone` covering every status;
+- the device scripts;
+- the honesty of the Dispatch and location wording.
+
+Noted, not changed: points still unsent when a phone's process dies after custody has moved are refused later and
+stay on that phone as REJECTED until its next trip ends (a narrow window).

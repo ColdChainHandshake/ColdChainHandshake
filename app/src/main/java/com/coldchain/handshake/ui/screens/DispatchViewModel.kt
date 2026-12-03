@@ -108,7 +108,8 @@ class DispatchViewModel @Inject constructor(
                     banner(
                         workflow.addPeople(created.id, courierEmail, receiverEmail).fold(
                             { "Created ${created.id}. The courier and receiver can open it now." },
-                            { "Created ${created.id}, but people weren't added: ${it.message}" }
+                            // The message names only the addresses that failed; everyone else was added.
+                            { "Created ${created.id}. ${it.message}" }
                         )
                     )
                 }
@@ -143,7 +144,7 @@ class DispatchViewModel @Inject constructor(
         val shipment = _state.value.shipment ?: return@launch
         banner(
             workflow.addPeople(shipment.id, courierEmail, receiverEmail)
-                .fold({ "People added to ${shipment.id}" }, { "Couldn't add people: ${it.message}" })
+                .fold({ "People added to ${shipment.id}" }, { it.message ?: "Not everyone could be added." })
         )
     }
 

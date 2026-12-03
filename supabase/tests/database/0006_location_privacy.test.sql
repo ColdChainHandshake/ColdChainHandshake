@@ -6,7 +6,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(27);
+select plan(29);
 
 \set sender   '''dddddddd-0000-0000-0000-000000000001'''
 \set courier  '''dddddddd-0000-0000-0000-000000000002'''
@@ -101,7 +101,11 @@ select throws_ok(
   format($$ select pg_temp.append(pg_temp.point_with('device_ts', %L)) $$, ((extract(epoch from now()) * 1000)::bigint - 86400000)::text),
   'CC011', null, 'a point dated before the shipment existed is refused'
 );
-select throws_ok($$ select pg_temp.append(pg_temp.point_with('device_ts', '1700000000000.5')) $$, 'CC011', null, 'a fractional time is refused');
+-- Inside the allowed window, so only the whole-number rule can refuse it (Phase 6 branch review).
+select throws_ok(
+  format($$ select pg_temp.append(pg_temp.point_with('device_ts', %L)) $$, ((extract(epoch from now()) * 1000)::bigint)::text || '.5'),
+  'CC011', null, 'a fractional time is refused'
+);
 
 select pg_temp.act_as(:courier2);
 select throws_ok(
@@ -145,10 +149,41 @@ select is(pg_temp.visible(), 0::bigint, '31 days after it ended the sender no lo
 select pg_temp.act_as(:courier);
 select is(pg_temp.visible(), 0::bigint, 'nor does the courier');
 
+-- Phase 6 branch review: a receiver who records FAIL or UNKNOWN at delivery takes custody of a QUARANTINED shipment,
+-- which never becomes ACCEPTED. The trip has still ended, at that custody move. Quarantined on the road, it hasn't.
+select pg_temp.act_as(:sender);
+select public.create_shipment('SHIP-S8B', 'vaccine-2-8-freeze-sensitive', 'LOG-S8', 'A', 'B');
+select public.add_shipment_member('SHIP-S8B', 'courier-s8@example.test', 'courier');
+select public.add_shipment_member('SHIP-S8B', 'receiver-s8@example.test', 'receiver');
+select public.dispatch_shipment('SHIP-S8B');
+select pg_temp.act_as(:courier);
+select public.start_custody('SHIP-S8B', :device_courier::uuid);
+select public.append_gps_points('SHIP-S8B', :device_courier::uuid, pg_temp.points(2));
+
+reset role;
+update public.shipments set status = 'QUARANTINED' where id = 'SHIP-S8B';
+update public.custody_events set server_time = now() - interval '40 days' where shipment_id = 'SHIP-S8B';
+set local role authenticated;
+select pg_temp.act_as(:sender);
+select is(
+  (select count(*) from public.gps_points where shipment_id = 'SHIP-S8B'), 2::bigint,
+  'quarantined on the road with a courier holding it, the trip goes on and the sender still reads it'
+);
+
+reset role;
+insert into public.custody_events (shipment_id, leg, from_user, to_user, kind, server_time)
+  values ('SHIP-S8B', 2, :courier, :receiver, 'TRANSFER', now() - interval '31 days');
+set local role authenticated;
+select pg_temp.act_as(:sender);
+select is(
+  (select count(*) from public.gps_points where shipment_id = 'SHIP-S8B'), 0::bigint,
+  'taken by the receiver as QUARANTINED 31 days ago, the trip has ended and the sender no longer reads it'
+);
+
 select throws_ok($$ select private.purge_expired_location() $$, '42501', null, 'a client can''t run the purge');
 
 reset role;
-select is(private.purge_expired_location(), 502::bigint, 'the owner''s purge deletes the expired points');
+select is(private.purge_expired_location(), 504::bigint, 'the owner''s purge deletes the expired points, both trips''');
 select is((select count(*) from public.gps_points where shipment_id = 'SHIP-S8'), 0::bigint, 'and they are gone');
 
 select * from finish();

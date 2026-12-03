@@ -104,7 +104,11 @@ class DispatchViewModelTest {
         vm.create(form, courierEmail = "nobody@example.com", receiverEmail = "receiver@example.com").join()
 
         assertNotNull(vm.state.value.shipment)
-        assertTrue(vm.state.value.banner!!.startsWith("Created ${vm.state.value.shipment!!.id}, but people weren't added"))
+        // Phase 6 branch review: only the address that failed is named; everyone else was added, and the banner says so.
+        val id = vm.state.value.shipment!!.id
+        assertTrue(vm.state.value.banner!!, vm.state.value.banner!!.startsWith("Created $id. Not added: nobody@example.com"))
+        assertTrue(vm.state.value.banner!!, "weren't added" !in vm.state.value.banner!!)
+        assertTrue(MemberRole.RECEIVER in server.getMembers(id).getOrThrow().map { it.role })
     }
 
     @Test

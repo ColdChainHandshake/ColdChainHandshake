@@ -259,6 +259,8 @@ class TransitViewModel @Inject constructor(
         val backoff = PollBackoff()
         var lastCustody: CustodyState? = null
         var firstRound = true
+        // This person's role on the shipment, once a member read has said; until then each round asks again.
+        var myRole: MemberRole? = null
         while (true) {
             val fetched = history.hydrateHistory(shipmentId)
             val checkedAt = System.currentTimeMillis()
@@ -271,12 +273,16 @@ class TransitViewModel @Inject constructor(
             val custodyMoved = custody != null && custody != lastCustody
             if (custody != null) lastCustody = custody
             val changed = firstRound || newReadings > 0 || custodyMoved
-            if (changed) {
-                // Members are read only when custody moved, or on the first round, held by anyone or not yet.
-                val members = if (!(custodyMoved || firstRound)) null
+            // A failed member read isn't left until custody next moves (Phase 6 branch review); the backoff still
+            // follows `changed` alone.
+            val roleUnknown = myRole == null
+            if (changed || roleUnknown) {
+                // Members are read when custody moved, on the first round, or while this person's role isn't known.
+                val members = if (!(custodyMoved || firstRound || roleUnknown)) null
                 else remote.getMembers(shipmentId).getOrNull()
                 // Only the sender reads a courier's location as they go (S8); anyone else is told, not kept waiting.
                 members?.firstOrNull { it.userId == me }?.role?.let { mine ->
+                    myRole = mine
                     _state.update { it.copy(locationHidden = mine != MemberRole.SENDER) }
                 }
                 if (!_state.value.locationHidden) {
