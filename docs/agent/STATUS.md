@@ -169,7 +169,9 @@ On a phone and an emulator: a Galaxy S24 (SM-S921E, Android 17) and a Pixel 7 em
 (24 Nov, the two-device handover on the dev project) and `gate-5` (28 Nov, on `9f54987`: the reviewer's re-check
 met with reservations, and the full proof passed after four test races CI exposed were fixed) and `gate-4` (28 Nov,
 on `e179af3`: met without hardware, `HARDWARE = none` waiving only the real reading; full proof at `9618514`, CI run
-46158092337, `gate4_review.md` "Re-check 2") are tagged. Gate 6 is next.
+46158092337, `gate4_review.md` "Re-check 2") and `gate-6` (3 Dec, on `83ed1bb`: `gate6_review.md` "Final verdict 2"
+MET; full proof at `5887de5`, the same main code; CI run 47143382324; a clean clone of `673075a` built and tested) are
+tagged. All seven gates are tagged.
 
 ## The 16 findings
 

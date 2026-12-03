@@ -1,5 +1,14 @@
 # Progress
 
+**`gate-6` tagged on `83ed1bb` (3 Dec, evening).** `gate6_review.md`:
+- the first review said NOT MET;
+- re-check and re-check 2 said MET WITH RESERVATIONS;
+- final verdict 2 says **MET**, with every G6 item closed.
+
+The commit's main code is the full proof's at `5887de5` (151 / 647 / 567, lint 0 errors, release signed); `83ed1bb`
+only adds a wait to `AppSmokeTest`. CI run 47143382324 at `83ed1bb`: success. Next: push the branch and the tags
+`gate-0` to `gate-6`, open the draft PR, put its link in HANDOFF, and make a final bundle on D:.
+
 **Gate 6's final full proof at `5887de5` (3 Dec, evening)**, after re-check 2. G6-21: the simulated-readings test now
 fails the upload-record fetch and kills the mutant that waits for it. Five foreground pieces, nothing else running:
 
