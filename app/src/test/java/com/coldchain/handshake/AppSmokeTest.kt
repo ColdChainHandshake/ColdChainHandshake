@@ -7,6 +7,7 @@ import android.content.Context
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.startup.InitializationProvider
@@ -192,7 +193,11 @@ class AppSmokeTest {
         account = FakeAccountRepository(ready)
 
         ActivityScenario.launch(MainActivity::class.java).use {
-            // A courier opens on Transit and has no Dispatch tab: only a sender can create a shipment.
+            // A courier opens on Transit and has no Dispatch tab: only a sender can create a shipment. Waited for: the
+            // first screen settles after the account does, and CI's runner was once slower than the bare assert (3 Dec).
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasText(Screen.Transit.title) and isSelectable() and isSelected()).fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNode(hasText(Screen.Transit.title) and isSelectable()).assertIsSelected()
             assertTrue(compose.onAllNodes(hasText(Screen.Dispatch.title) and isSelectable()).fetchSemanticsNodes().isEmpty())
             Screen.tabsFor(MemberRole.COURIER).forEach { screen ->

@@ -271,3 +271,34 @@ reverted; git diff --stat                                          (empty)
 gh run list --branch rebuild/trust-core --limit 1                  in_progress … CI rebuild/trust-core push 47134945658 3m16s
 git status --short (end)                                           M docs/agent/gate6_review.md
 ```
+
+## Final verdict (3 Dec, evening)
+
+Reviewer: the same bounded subagent, at HEAD `7f3b68d` (`46bce56..HEAD`: `5cbe4cc` re-check 2, `5887de5` the G6-21
+test, `7f3b68d` docs).
+
+**Verdict: NOT MET.** CI run 47140811536 on `7f3b68d` failed: the `android` job failed in its step "Unit tests, lint
+and release build". The `database` and `firmware` jobs passed. Per the coordinator's rule, MET only on a green run.
+Everything else is closed.
+
+Run seen: https://github.com/ColdChainHandshake/ColdChainHandshake/actions/runs/47140811536 (head `7f3b68d4c1…`,
+`gh run watch … --exit-status` exit 1; `X android in 10m39s`, `✓ database in 1m27s`, `✓ firmware in 2m27s`). I didn't
+read the job's log; that would have been a further network call.
+
+| ID | State | Evidence |
+|---|---|---|
+| G6-12 | **OPEN** | Run 47140811536 at `7f3b68d` failed (android job). PROGRESS records 47134945658 green at `46bce56`, but `5887de5` changed test code since. Find the failure (`gh run view 47140811536 --log-failed`), fix it or record why it is a flake, and get a green run on the commit to be tagged |
+| G6-20 | CLOSED | `TEST_PYRAMID.md` and `FINAL_REPORT.md` now cite the full proof at `5887de5`: 647 debug, 801 distinct, 52 Compose, 83 debug-only. `grep -rh "@Test" app/src/testDebug` = 83, so 564 + 83 = 647 and 151 + 564 + 83 + 3 = 801. PROGRESS records 151 / 647 / 567, lint 0 errors |
+| G6-21 | CLOSED | `FakeColdChainServer.failBatches` (`core-domain/src/testFixtures`) throws only from `getBatches`. `HandoverScreenTest.theReceiverIsAlwaysToldTheReadingsAreSimulated` sets it before showing the screen. Mutant `if (!onServer \|\| uploadIssues != null) Text(`: 31 tests, 1 failed (`theReceiverIsAlwaysToldTheReadingsAreSimulated`). Reverted; `git diff --stat` empty; clean run 31 of 31 |
+
+Commands:
+
+```text
+git log --oneline 46bce56..HEAD; git diff 46bce56 HEAD             3 commits; app test, fake server, 4 docs
+./gradlew :app:testDebugUnitTest --tests '*HandoverScreenTest' --rerun   (mutant)  31 tests completed, 1 failed | BUILD FAILED in 1m 29s
+reverted; git diff --stat                                           (empty)
+./gradlew :app:testDebugUnitTest --tests '*HandoverScreenTest' --rerun   BUILD SUCCESSFUL in 43s | tests="31" failures="0"
+gh run list --branch rebuild/trust-core --limit 1 --json …          47140811536, head 7f3b68d, in_progress
+gh run watch 47140811536 --exit-status                              exit 1: X android (step "Unit tests, lint and release build")
+git status --short                                                  M docs/agent/gate6_review.md
+```
