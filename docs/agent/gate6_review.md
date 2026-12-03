@@ -302,3 +302,33 @@ gh run list --branch rebuild/trust-core --limit 1 --json …          4714081153
 gh run watch 47140811536 --exit-status                              exit 1: X android (step "Unit tests, lint and release build")
 git status --short                                                  M docs/agent/gate6_review.md
 ```
+
+## Final verdict 2 (3 Dec, evening)
+
+Reviewer: the same bounded subagent, at HEAD `83ed1bb` (`7f3b68d..HEAD`: one commit).
+
+**Verdict: MET.** Every section-6 item is met or has a recorded reason (finding 5 and the hardware path by
+`HARDWARE = none`; GPS in deep Doze not proven). G6-1 to G6-21 are closed.
+
+| ID | State | Evidence |
+|---|---|---|
+| G6-12 | CLOSED | `gh run view 47143382324 --json conclusion,status,headSha,jobs`: `completed`, `success`, headSha `83ed1bbc83df…` = HEAD; jobs android, database and firmware all `success`. https://github.com/ColdChainHandshake/ColdChainHandshake/actions/runs/47143382324 |
+
+The fix for run 47140811536 (`83ed1bb`) only adds a wait, and the test is no weaker:
+- `git show --stat 83ed1bb`: `AppSmokeTest.kt` (+6 −1, an import and the wait), `DECISIONS.md` (+1), `gate6_review.md`
+  (+31, my final-verdict section, unchanged). Nothing in `app/src/main` or `core-domain/src/main` changed.
+- `AppSmokeTest.kt:196-198` waits up to 10 s for the Transit tab to be selected. `waitUntil` throws if it never is, so
+  a phone that never opens on Transit still fails the test.
+- Every assertion is still there after the wait: Transit `assertIsSelected()` (`:199`), no Dispatch tab (`:200`), and
+  each courier tab clicked and asserted selected (`:201-206`). The no-Dispatch check now runs after the first screen
+  has settled, so it can't pass early on an empty screen. That makes it slightly stronger.
+
+Commands:
+
+```text
+git log --oneline 7f3b68d..HEAD; git show --stat 83ed1bb          83ed1bb; 3 files, AppSmokeTest only in code
+git show 83ed1bb -- app; sed -n 185,215p AppSmokeTest.kt           wait added, assertions unchanged
+git diff --stat 7f3b68d 83ed1bb -- app/src/main core-domain/src/main   (none)
+gh run view 47143382324 --json conclusion,status,headSha,jobs      completed, success, head 83ed1bb; android, database, firmware success
+git status --short                                                  M docs/agent/gate6_review.md
+```
