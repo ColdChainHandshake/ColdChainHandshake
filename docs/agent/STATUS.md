@@ -78,8 +78,8 @@ hosted project.
   - only the custodian can upload;
   - one phone can't confirm for both people;
   - the logger test key is refused;
-  - location points are bounded, readable only by the sender and the recording phone's owner, and unreadable 30 days
-    after the trip ends (migrations `0005` and `0006`, both also on the dev project).
+  - location points are bounded, readable only by the sender and the recording phone's owner, and unreadable to app
+    users 30 days after the trip ends (migrations `0005` and `0006`, both also on the dev project).
 - **The app's own server client, uploader and checks, for one whole handover:** `LiveSupabaseIntegrationTest`, 4 of 4
   (3 Dec, against the local stack with `0006`; the pinned Gate 3 build's own copy, 3 of 3).
   - It signs up three accounts. The sender creates and dispatches a shipment, the courier takes custody and uploads

@@ -210,7 +210,7 @@ class DispatchViewModel @Inject constructor(
                 boundQrCode = code
                 when {
                     code.startsWith("LOG-") -> {
-                        banner("Logger ID $code read from its label")
+                        banner("Logger label $code read from the code")
                         ScanOutcome.FillForm(loggerId = code)
                     }
                     else -> {

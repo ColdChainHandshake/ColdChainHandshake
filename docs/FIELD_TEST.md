@@ -46,7 +46,7 @@ so it proves nothing about temperature; it shows the check a receiver would run 
 | L1 | Sign-in screen: Continue Without an Account (Debug). Dispatch: Create Shipment, Dispatch Shipment, then **Start Journey**. Transit: Resume, let it record 5 minutes | Readings one a minute. Without Start Journey the trip has no start and the verdict says "The trip's start isn't recorded, so the shipment is held" | Transit |
 | L2 | Handover | **LOGGER: PASSED**, "The logger's own signed history matches the shipment's readings"; FINAL VERDICT: PASS | The logger line and the verdict |
 | L3 | Chaos tab: Scenario 4b, Rewrite last five readings. Then Handover | **RECORD UNBROKEN** (the chain on the phone was recomputed and still adds up), but **LOGGER: FAILED**, "Reading n differs from the logger's record"; FINAL VERDICT: FAIL; only FAIL can be recorded | The record check, the logger lines, the verdict options |
-| L4 | Chaos tab: Scenario 4, Tamper / Corrupt Telemetry in DB, then Handover | The phone's own chain check catches it (the hash no longer matches) | The record check |
+| L4 | Chaos tab: Scenario 4, Change the latest reading, then Handover | The phone's own chain check catches it (the hash no longer matches) | The record check |
 
 ### Attacks on the server (dev project only)
 

@@ -259,7 +259,7 @@ fun QRScannerDialog(
 
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "Point camera at shipment or logger QR code",
+                        text = "Point the camera at the shipment's label code",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

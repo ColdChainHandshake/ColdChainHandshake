@@ -259,7 +259,7 @@ fun ChaosScreen(modifier: Modifier = Modifier) {
             icon = Icons.Default.BugReport,
             iconTint = StatusRed,
             isActive = false,
-            buttonText = "Tamper / Corrupt Telemetry in DB",
+            buttonText = "Change the latest reading",
             buttonColor = StatusRed,
             onAction = {
                 coroutineScope.launch {

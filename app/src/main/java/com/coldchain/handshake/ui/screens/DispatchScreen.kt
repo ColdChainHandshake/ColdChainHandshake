@@ -454,7 +454,7 @@ fun DispatchScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             // An ID the sender typed: nothing is connected (readings are simulated, no hardware logger).
-                            Text("Logger ID", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Logger label (no hardware logger)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = Icons.Default.Sensors,
@@ -586,7 +586,7 @@ fun DispatchScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("View Live Transit Stream", color = androidx.compose.ui.graphics.Color.Black)
+                                Text("Open Transit", color = androidx.compose.ui.graphics.Color.Black)
                             }
                         }
                         else -> {

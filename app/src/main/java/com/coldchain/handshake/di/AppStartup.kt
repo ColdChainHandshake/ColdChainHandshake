@@ -47,7 +47,7 @@ class AppStartup @Inject constructor(
                 safetyEngine.handleLoggerDisconnect(
                     shipmentId = activeShipment?.id ?: "SHIP-ACTIVE",
                     loggerId = activeShipment?.loggerId ?: "LOG-SIMULATED",
-                    reason = "Chaos injected: Logger sensor disconnected"
+                    reason = "Chaos lab: the simulated logger was cut off"
                 )
             }
             wasDisconnectActive = isDisconnectActive

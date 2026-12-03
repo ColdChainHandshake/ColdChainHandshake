@@ -467,7 +467,7 @@ fun TransitScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "CURRENT TEMPERATURE",
+                        text = "NEWEST READING (SIMULATED)",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         letterSpacing = 1.sp,

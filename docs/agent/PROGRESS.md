@@ -1,5 +1,18 @@
 # Progress
 
+**Gate 6 re-check (3 Dec, evening): MET WITH RESERVATIONS** (`gate6_review.md`, "Re-check"). Fixed since:
+- G6-16: Handover always says the readings are simulated, where they come from, and that no hardware logger was used.
+  `HandoverScreenTest.theReceiverIsAlwaysToldTheReadingsAreSimulated` and
+  `aLocalTripSaysItsReadingsAreSimulatedOnThisPhone` both failed first.
+- G6-17: the leftover wording ("NEWEST READING (SIMULATED)", "Logger label (no hardware logger)", "Open Transit", the
+  scanner's hint, the chaos-lab texts).
+- G6-18: "reasoned, not tested this way round" in FINAL_REPORT.
+- G6-19: the stale references.
+- G6-12: CI green at `f50d4c1`, run 47131475820 (android, database, firmware).
+
+Targeted run after the fixes: HandoverScreenTest, TransitScreenTest, DispatchScreenTest, DispatchViewModelTest,
+AlertEscalationColdStartTest, AppSmokeTest, DebugToolsTest: tests 63, failures 0.
+
 **Gate 6's full proof at `db9a4dc` (3 Dec, evening)**, in five foreground pieces, nothing else running:
 
 ```text
@@ -23,7 +36,7 @@ Windows folders and `GRADLE_USER_HOME`, the dependency cache):
   test, not this one. Fixed in `673075a`: `RecordingServiceTest` waits it out (`simulator.betweenReadings {}`).
 - The same command at `673075a`: `BUILD SUCCESSFUL in 2m 22s`, tests 645, failures 0.
 
-**NEXT ACTION (3 Dec, evening, usage limit).** Gate 6's review (`gate6_review.md`, committed with this) says NOT MET,
+**(Superseded: everything in this block is done, see the entries above.) NEXT ACTION (3 Dec, evening, usage limit).** Gate 6's review (`gate6_review.md`, committed with this) says NOT MET,
 on G6-1 only; there are 14 smaller findings. CI is green at `ebe955e` (run 47076679322). In progress: G6-1. The test
 `TransitScreenTest.aWatcherIsToldTheReadingsAreSimulatedOnTheCouriersPhone` failed first. The fix moves
 `lastReadingLine` and `watcherNote` into the watcher's card in `TransitScreen.kt`; its result is in the commit message.
@@ -1732,10 +1745,12 @@ Ticked on 3 Dec, each with its evidence or a recorded reason.
   FINAL_REPORT; 15 closed. **Finding 5 is open by the owner's switch** (`HARDWARE = none`, MASTER section 0,
   DECISIONS): the protocol, virtual logger, firmware library and handover check are built and tested; readings are
   still simulated.
-- [x] **Clean clone builds on Windows with only `JAVA_HOME` and `local.properties`**: Gate 1 (24 Nov, the
-  clean-clone build in this file); CI builds from a fresh checkout on every push.
-- [x] **CI runs unit tests, lint and database tests**: `.github/workflows/ci.yml`; run 47013440293 at `5721d16`
-  (android: domain and app tests for both builds, lint, release build; database: pgTAP and advisors; firmware).
+- [x] **Clean clone builds on Windows with only `JAVA_HOME` and `local.properties`**: Gate 1 (24 Nov), and HEAD's
+  clean clone on 3 Dec at `673075a` (`assembleDebug testDebugUnitTest --no-daemon`, 645 tests, 0 failures; G6-11, top
+  of this file); CI builds from a fresh checkout on every push.
+- [x] **CI runs unit tests, lint and database tests**: `.github/workflows/ci.yml`; run 47131475820 at `f50d4c1`
+  (android: domain and app tests for both builds, lint, release build; database: pgTAP and advisors; firmware), after
+  all of Gate 6's code fixes up to the re-check.
 - [x] **anon has no access; members see only their shipments; readings are append-only**: pgTAP `0001`, `0002`,
   `0003`; live tests `someoneNotSignedInSeesNothing`, `aStrangerSeesNoneOfAnotherShipment`; the hosted
   deny-by-default queries (Gate 1).

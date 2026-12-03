@@ -364,6 +364,13 @@ fun HandoverScreen(modifier: Modifier = Modifier, viewModel: HandoverViewModel =
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
+                // Always shown, whatever else loads: the verdict below is about simulated readings (Gate 6 G6-16).
+                Text(
+                    text = if (onServer) HandoverScreenText.SIMULATED_ON_COURIERS_PHONE
+                    else HandoverScreenText.SIMULATED_ON_THIS_PHONE,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

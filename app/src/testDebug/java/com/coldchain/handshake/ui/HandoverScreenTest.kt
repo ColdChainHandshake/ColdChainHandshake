@@ -67,6 +67,7 @@ import com.coldchain.handshake.repository.ShipmentWorkflow
 import com.coldchain.handshake.repository.TelemetryRepositoryImpl
 import com.coldchain.handshake.repository.UserProfile
 import com.coldchain.handshake.ui.screens.HandoverScreen
+import com.coldchain.handshake.ui.screens.HandoverScreenText
 import com.coldchain.handshake.ui.screens.LOGGER_CHECK_WAITING
 import android.os.Looper
 import androidx.lifecycle.SavedStateHandle
@@ -720,6 +721,22 @@ class HandoverScreenTest {
 
         await(com.coldchain.handshake.ui.screens.LocationPrivacy.HIDDEN)
         assertTrue(compose.onAllNodes(hasText("No GPS fix recorded for this consignment.")).fetchSemanticsNodes().isEmpty())
+    }
+
+    // Gate 6 re-check G6-16: Handover showed IN RANGE and PASS without ever saying the readings are simulated; its only
+    // caveat came with the upload records, a fetch that can fail. The line is always there.
+    @Test
+    fun theReceiverIsAlwaysToldTheReadingsAreSimulated() {
+        showOnServer("receiver", MemberRole.RECEIVER, courierReleased = true)
+
+        await(HandoverScreenText.SIMULATED_ON_COURIERS_PHONE)
+    }
+
+    @Test
+    fun aLocalTripSaysItsReadingsAreSimulatedOnThisPhone() {
+        showLocal()
+
+        await(HandoverScreenText.SIMULATED_ON_THIS_PHONE)
     }
 
     @Test

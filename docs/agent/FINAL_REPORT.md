@@ -20,7 +20,8 @@ it; the evidence for each line is in `docs/agent/PROGRESS.md` and `DECISIONS.md`
   policies, privileges) matched the local one on 24 Nov, and every later migration was applied to both from the same
   file (STATUS).
 - **Not prevented:** someone with the database owner's or the service-role key can rewrite readings and chain heads.
-  A phone that still holds its own copy sees that it no longer matches; only a hardware logger keeping its own signed
+  A phone that still holds its own copy should see that it no longer matches (reasoned, not tested this way round);
+  only a hardware logger keeping its own signed
   history would catch it on every phone (THREAT_MODEL).
 - **Holds in code and tests, not with hardware:**
   - the logger protocol, a virtual logger and the firmware library agree on shared test vectors;
@@ -68,7 +69,7 @@ The test pyramid, with the kinds of test, is in `docs/TEST_PYRAMID.md`.
 | 3 | `87d130e` | `SHIP-3E4005` on the dev project: two devices, two confirmations, ACCEPTED (STATUS) | `security_review.md` (`gate-2..HEAD`, 24 Nov, read-only agent) |
 | 4 | `e179af3` | Full proof at `9618514`; CI run 46158092337 | `gate4_review.md`: not met, then met with reservations, then met (Re-check 2) |
 | 5 | `9f54987` | Full proof in four pieces; CI run 46100511408; the S24 kill, Doze, offline and rotation runs | `gate5_review.md`: not met, then met with reservations, then the full proof |
-| 6 | the `gate-6` tag (PROGRESS) | Full proof in five pieces at `db9a4dc`; the clean-clone build (G6-11); CI on the tagged commit (PROGRESS) | `gate6_review.md` |
+| 6 | tagged once the re-check says MET (STATUS "Gates", PROGRESS) | Full proof in five pieces at `db9a4dc`; the clean-clone build at `673075a` (G6-11); CI run 47131475820 at `f50d4c1`, then CI on the tagged commit | `gate6_review.md` |
 
 Also: the Gate 5 reviewer's manual security review of `gate-3..HEAD` (S1 to S12, in `gate5_review.md`), and
 `security_review_phase6.md` (`gate-4..HEAD`: no findings at confidence 8 or above).
