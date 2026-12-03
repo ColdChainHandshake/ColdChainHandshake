@@ -179,7 +179,13 @@ class FakeColdChainServer(var currentUser: String = "courier") : ColdChainRemote
             .map { it.copy(syncStatus = SyncStatus.SYNCED, receivedAt = it.receivedAt ?: it.timestamp) }
     }
 
-    override suspend fun getBatches(shipmentId: String) = call { batches[shipmentId].orEmpty().toList() }
+    /** When set, reading the upload records fails this way while other calls still work. */
+    var failBatches: Throwable? = null
+
+    override suspend fun getBatches(shipmentId: String) = call {
+        failBatches?.let { throw it }
+        batches[shipmentId].orEmpty().toList()
+    }
 
     override suspend fun appendReadings(
         shipmentId: String,

@@ -727,6 +727,8 @@ class HandoverScreenTest {
     // caveat came with the upload records, a fetch that can fail. The line is always there.
     @Test
     fun theReceiverIsAlwaysToldTheReadingsAreSimulated() {
+        // The upload records can't be read: the case G6-16 was about, when the only other caveat never showed.
+        server.failBatches = IOException("No signal")
         showOnServer("receiver", MemberRole.RECEIVER, courierReleased = true)
 
         await(HandoverScreenText.SIMULATED_ON_COURIERS_PHONE)
